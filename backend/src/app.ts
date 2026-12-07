@@ -26,8 +26,7 @@ app.use(
       ) {
         return callback(null, cleanOrigin);
       }
-      // Reflection fallback for cross-domain auth
-      return callback(null, cleanOrigin);
+      return callback(new Error(`Origin "${cleanOrigin}" not allowed by CORS`), false);
     },
     credentials: true, // required so the httpOnly refresh cookie is sent/received
   })

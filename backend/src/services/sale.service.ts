@@ -6,6 +6,7 @@ import Sale, { ISale } from '../models/Sale';
 import Setting from '../models/Setting';
 import User from '../models/User';
 import { queueLowStockCheck, queueSaleAlert } from './alert.service';
+import { revertProducedStock } from './productionBatch.service';
 import { UNIT_TO_BASE } from '../types/enums';
 
 export interface SaleLineInput {
@@ -123,6 +124,7 @@ async function executeSaleOperations(input: RecordSaleInput, session: mongoose.C
 
       // Consume produced stock tracking from production batches (FIFO)
       let qtyToDeductFromBatches = line.quantity;
+      let actualLineCost = 0;
       const batches = await ProductionBatch.find({
         finishedProduct: productId,
         $or: [
@@ -139,15 +141,21 @@ async function executeSaleOperations(input: RecordSaleInput, session: mongoose.C
         if (availableInBatch <= 0) continue;
 
         const takeQty = Math.min(qtyToDeductFromBatches, availableInBatch);
+        const batchUnitCost = (batch as any).unitCostAtProduction ?? product.lastKnownUnitCost ?? 0;
+        actualLineCost += takeQty * batchUnitCost;
         batch.remainingQuantity = availableInBatch - takeQty;
         await batch.save({ session });
         qtyToDeductFromBatches -= takeQty;
       }
+      // Fallback for any quantity not covered by recorded batches
+      if (qtyToDeductFromBatches > 0) {
+        actualLineCost += qtyToDeductFromBatches * (product.lastKnownUnitCost ?? 0);
+      }
 
       const unitPrice = line.unitPriceOverride ?? product.sellingPrice ?? 0;
-      const unitCost = product.lastKnownUnitCost ?? 0;
+      const unitCost = line.quantity > 0 ? actualLineCost / line.quantity : 0;
       const lineSubtotal = unitPrice * line.quantity;
-      const lineCost = unitCost * line.quantity;
+      const lineCost = actualLineCost;
 
       subtotal += lineSubtotal;
       totalCost += lineCost;
@@ -189,7 +197,12 @@ async function executeSaleOperations(input: RecordSaleInput, session: mongoose.C
 
   const remainingAmount = Math.max(0, total - paidAmount);
   const initialPayments = paidAmount > 0 ? [{ amount: paidAmount, paidAt: new Date(), note: 'الدفعة الأولى عند إنشاء الفاتورة' }] : [];
-  const receiptNumber = String(Math.floor(10000 + Math.random() * 90000));
+  const receiptDoc = await Setting.findOneAndUpdate(
+    { singleton: 'GLOBAL' },
+    { $inc: { receiptCounter: 1 } },
+    { new: true, upsert: true, session }
+  );
+  const receiptNumber = String(receiptDoc!.receiptCounter).padStart(6, '0');
 
   const createDocs = [
     {
@@ -316,6 +329,7 @@ export async function deleteSale(saleId: string): Promise<void> {
       await FinishedProduct.findByIdAndUpdate(line.finishedProduct, {
         $inc: { stockUnits: line.quantity },
       });
+      await revertProducedStock(line.finishedProduct.toString(), line.quantity);
     } else if (line.rawMaterial) {
       const factor = UNIT_TO_BASE[line.unit || ''] ?? 1;
       const qtyBaseToRestore = line.quantity * factor;

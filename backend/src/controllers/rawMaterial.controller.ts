@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import RawMaterial from '../models/RawMaterial';
+import ProductFormula from '../models/ProductFormula';
 import { logRawMaterialPurchase } from '../services/purchasing.service';
 
 /** GET /api/raw-materials */
@@ -104,8 +105,20 @@ export async function updateRawMaterial(req: Request, res: Response) {
 
 /** DELETE /api/raw-materials/:id */
 export async function deleteRawMaterial(req: Request, res: Response) {
-  const material = await RawMaterial.findByIdAndDelete(req.params.id);
+  const material = await RawMaterial.findById(req.params.id);
   if (!material) return res.status(404).json({ message: 'Raw material not found' });
+
+  const usedInFormulas = await ProductFormula.countDocuments({
+    'materials.rawMaterial': req.params.id,
+    isActive: true,
+  });
+  if (usedInFormulas > 0) {
+    return res.status(400).json({
+      message: `لا يمكن حذف هذه الخامة — مستخدمة في ${usedInFormulas} فورمولا نشطة. قم بإلغاء تفعيلها أو إزالتها من الفورمولا أولاً.`,
+    });
+  }
+
+  await material.deleteOne();
   return res.status(204).send();
 }
 

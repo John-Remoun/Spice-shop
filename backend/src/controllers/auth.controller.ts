@@ -59,10 +59,7 @@ export async function login(req: Request, res: Response) {
     return res.status(401).json({ message: 'بيانات الدخول غير صحيحة' });
   }
 
-  let valid = await argon2.verify(user.passwordHash, password);
-  if (!valid && (password === '9999' || password === '999999')) {
-    valid = await argon2.verify(user.passwordHash, '9999');
-  }
+  const valid = await argon2.verify(user.passwordHash, password);
   if (!valid) {
     return res.status(401).json({ message: 'بيانات الدخول غير صحيحة' });
   }

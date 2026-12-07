@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -153,6 +153,78 @@ export default function DashboardPage() {
   // Current month net profit deducts the fixed expenses of this month
   const currentMonthNetProfit = currentMonthRealizedProfit - totalMonthExpenses;
 
+  // Previous month for trend calculation
+  const prevMonth = currentMonth === 1 ? 12 : currentMonth - 1;
+  const prevYear = currentMonth === 1 ? currentYear - 1 : currentYear;
+  let prevMonthPaidRevenue = 0;
+  let prevMonthRealizedProfit = 0;
+
+  sales.forEach((s) => {
+    const tot = s.totalAmount ?? s.total ?? 0;
+    const margin = s.grossMargin ?? (tot - (s.totalCost ?? 0));
+    const ratio = tot > 0 ? margin / tot : 0;
+    const payments = (s as any).payments || [];
+    if (payments.length > 0) {
+      payments.forEach((p: any) => {
+        const pDate = new Date(p.paidAt);
+        if (pDate.getFullYear() === prevYear && pDate.getMonth() + 1 === prevMonth) {
+          prevMonthPaidRevenue += (p.amount || 0);
+          prevMonthRealizedProfit += (p.amount || 0) * ratio;
+        }
+      });
+    } else if ((s as any).paidAmount > 0) {
+      const d = new Date(s.createdAt);
+      if (d.getFullYear() === prevYear && d.getMonth() + 1 === prevMonth) {
+        prevMonthPaidRevenue += (s as any).paidAmount;
+        prevMonthRealizedProfit += (s as any).paidAmount * ratio;
+      }
+    }
+  });
+
+  const prevMonthNetProfit = prevMonthRealizedProfit - totalMonthExpenses;
+
+  const revenueTrend = prevMonthPaidRevenue > 0
+    ? ((currentMonthPaidRevenue - prevMonthPaidRevenue) / prevMonthPaidRevenue) * 100
+    : null;
+  const profitTrend = prevMonthNetProfit !== 0
+    ? ((currentMonthNetProfit - prevMonthNetProfit) / Math.abs(prevMonthNetProfit)) * 100
+    : null;
+
+  // Sparkline: last 6 months revenue
+  const sparklineRevenue = useMemo(() => {
+    const months: number[] = [];
+    for (let i = 5; i >= 0; i--) {
+      let m = currentMonth - i;
+      let y = currentYear;
+      if (m <= 0) { m += 12; y -= 1; }
+      let rev = 0;
+      sales.forEach((s) => {
+        const payments = (s as any).payments || [];
+        if (payments.length > 0) {
+          payments.forEach((p: any) => {
+            const pd = new Date(p.paidAt);
+            if (pd.getFullYear() === y && pd.getMonth() + 1 === m) rev += (p.amount || 0);
+          });
+        } else if ((s as any).paidAmount > 0) {
+          const d = new Date(s.createdAt);
+          if (d.getFullYear() === y && d.getMonth() + 1 === m) rev += (s as any).paidAmount;
+        }
+      });
+      months.push(rev);
+    }
+    return months;
+  }, [sales, currentMonth, currentYear]);
+
+  const toSparklinePoints = (data: number[], w = 100, h = 28) => {
+    if (data.length < 2) return '';
+    const max = Math.max(...data, 1);
+    return data.map((v, i) => {
+      const x = (i / (data.length - 1)) * w;
+      const y = h - (v / max) * (h - 4) - 2;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+  };
+
   const lowStockRM = rawMaterials.filter((m) => m.stockBase <= m.lowStockThresholdBase);
   const lowStockFP = finishedProducts.filter((p) => p.stockUnits <= p.lowStockThresholdUnits);
   const lowStockPkg = packagingMaterials.filter((p) => p.stockPcs <= p.lowStockThresholdPcs);
@@ -185,14 +257,14 @@ export default function DashboardPage() {
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-cyan-600"
+          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-brand-forest"
         >
-          <div className="w-12 h-12 rounded-full bg-cyan-100 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-300 flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[#D1E4D2] dark:bg-brand-forest/20 text-brand-forest dark:text-brand-accentGreen flex items-center justify-center shrink-0">
             <Droplet size={24} />
           </div>
           <div className="text-end">
             <p className="text-xs font-bold text-gray-500 dark:text-brand-sage mb-1">{t('rawMaterials.totalIngredients')}</p>
-            <p className="text-2xl font-display font-extrabold text-cyan-700 dark:text-cyan-300">
+            <p className="text-2xl font-display font-extrabold text-brand-forest dark:text-brand-accentGreen">
               {rawMaterials.length}
             </p>
           </div>
@@ -203,14 +275,14 @@ export default function DashboardPage() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05 }}
-          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-purple-600"
+          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-brand-sage"
         >
-          <div className="w-12 h-12 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300 flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[#E8F0E7] dark:bg-brand-sage/20 text-brand-sage flex items-center justify-center shrink-0">
             <ShoppingBag size={24} />
           </div>
           <div className="text-end">
             <p className="text-xs font-bold text-gray-500 dark:text-brand-sage mb-1">{t('nav.finishedProducts')}</p>
-            <p className="text-2xl font-display font-extrabold text-purple-700 dark:text-purple-300">
+            <p className="text-2xl font-display font-extrabold text-brand-sage">
               {finishedProducts.length}
             </p>
           </div>
@@ -222,17 +294,17 @@ export default function DashboardPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
           onClick={() => setShowInventoryModal(true)}
-          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-indigo-600 cursor-pointer hover:ring-2 hover:ring-indigo-400/40"
+          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-brand-ochre cursor-pointer hover:ring-2 hover:ring-brand-ochre/40"
         >
-          <div className="w-12 h-12 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[#FAEFD6] dark:bg-brand-ochre/15 text-[#A37830] dark:text-brand-ochre flex items-center justify-center shrink-0">
             <Warehouse size={24} />
           </div>
           <div className="text-end">
             <p className="text-xs font-bold text-gray-500 dark:text-brand-sage flex items-center justify-end gap-1 mb-1">
               <span>{t('dashboard.totalInventoryValue')}</span>
-              <span className="text-[10px] text-indigo-600 underline font-normal">{t('dashboard.detailsHint')}</span>
+              <span className="text-[10px] text-brand-ochre underline font-normal">{t('dashboard.detailsHint')}</span>
             </p>
-            <p className="text-xl font-display font-extrabold text-indigo-700 dark:text-indigo-300">
+            <p className="text-xl font-display font-extrabold text-[#A37830] dark:text-brand-ochre">
               {totalInventoryValue.toFixed(0)} <span className="text-sm font-bold">{t('common.currency')}</span>
             </p>
           </div>
@@ -267,19 +339,39 @@ export default function DashboardPage() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-emerald-600"
+          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex flex-col shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-brand-forest"
         >
-          <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
-            <TrendingUp size={24} />
+          <div className="flex items-center justify-between mb-2">
+            <div className="w-12 h-12 rounded-full bg-[#D1E4D2] dark:bg-brand-forest/20 text-brand-forest dark:text-brand-accentGreen flex items-center justify-center shrink-0">
+              <TrendingUp size={24} />
+            </div>
+            <div className="text-end">
+              <p className="text-xs font-bold text-gray-500 dark:text-brand-sage mb-1">
+                {t('dashboard.totalSalesRevenue')} ({currentMonthLabel})
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <p className="text-2xl font-display font-extrabold text-brand-forest dark:text-brand-accentGreen">
+                  {currentMonthPaidRevenue.toFixed(2)} <span className="text-base font-bold">{t('common.currency')}</span>
+                </p>
+                {revenueTrend !== null && (
+                  <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full ${revenueTrend >= 0 ? 'bg-brand-forest/10 text-brand-forest dark:bg-brand-accentGreen/15 dark:text-brand-accentGreen' : 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400'}`}>
+                    {revenueTrend >= 0 ? '+' : ''}{revenueTrend.toFixed(1)}%
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="text-end">
-            <p className="text-xs font-bold text-gray-500 dark:text-brand-sage mb-1">
-              {t('dashboard.totalSalesRevenue')} ({currentMonthLabel})
-            </p>
-            <p className="text-2xl font-display font-extrabold text-emerald-700 dark:text-emerald-300">
-              {currentMonthPaidRevenue.toFixed(2)} <span className="text-base font-bold">{t('common.currency')}</span>
-            </p>
-          </div>
+          <svg viewBox="0 0 100 28" className="w-full h-7 mt-1" preserveAspectRatio="none">
+            <polyline
+              points={toSparklinePoints(sparklineRevenue)}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="text-brand-forest/40 dark:text-brand-accentGreen/50"
+            />
+          </svg>
         </motion.div>
 
         {/* 6. صافي الربح (الشهر الحالي) */}
@@ -287,19 +379,39 @@ export default function DashboardPage() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25 }}
-          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-[#00BFA5]"
+          className="bg-[#FAF7EF] dark:bg-brand-slate/90 border border-brand-sage/20 rounded-2xl p-4 flex flex-col shadow-sm hover:shadow-md transition-all border-e-[6px] border-e-brand-accentGreen"
         >
-          <div className="w-12 h-12 rounded-full bg-[#D4F8F0] dark:bg-teal-950/60 text-[#009688] dark:text-teal-300 flex items-center justify-center shrink-0">
-            <Coins size={26} />
+          <div className="flex items-center justify-between mb-2">
+            <div className="w-12 h-12 rounded-full bg-[#D6EDE0] dark:bg-brand-accentGreen/20 text-brand-accentGreen flex items-center justify-center shrink-0">
+              <Coins size={26} />
+            </div>
+            <div className="text-end">
+              <p className="text-xs font-bold text-gray-500 dark:text-brand-sage mb-1">
+                {t('dashboard.netProfit')} ({currentMonthLabel})
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <p className="text-2xl font-display font-extrabold text-brand-accentGreen">
+                  {currentMonthNetProfit.toFixed(2)} <span className="text-base font-bold">{t('common.currency')}</span>
+                </p>
+                {profitTrend !== null && (
+                  <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full ${profitTrend >= 0 ? 'bg-brand-accentGreen/10 text-brand-accentGreen' : 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400'}`}>
+                    {profitTrend >= 0 ? '+' : ''}{profitTrend.toFixed(1)}%
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="text-end">
-            <p className="text-xs font-bold text-gray-500 dark:text-brand-sage mb-1">
-              {t('dashboard.netProfit')} ({currentMonthLabel})
-            </p>
-            <p className="text-2xl font-display font-extrabold text-[#009688] dark:text-teal-300">
-              {currentMonthNetProfit.toFixed(2)} <span className="text-base font-bold">{t('common.currency')}</span>
-            </p>
-          </div>
+          <svg viewBox="0 0 100 28" className="w-full h-7 mt-1" preserveAspectRatio="none">
+            <polyline
+              points={toSparklinePoints(sparklineRevenue)}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="text-brand-accentGreen/40 dark:text-brand-accentGreen/60"
+            />
+          </svg>
         </motion.div>
       </div>
 
@@ -362,7 +474,7 @@ export default function DashboardPage() {
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#131E17] w-full max-w-lg rounded-2xl p-6 shadow-2xl border border-gray-100 dark:border-[#263A2A] space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-[#263A2A] pb-3">
-              <div className="flex items-center gap-2 text-indigo-600">
+              <div className="flex items-center gap-2 text-brand-ochre">
                 <Warehouse className="w-5 h-5" />
                 <h3 className="text-base font-bold text-gray-900 dark:text-[#F5EFE0]">
                   {t('dashboard.inventoryValueModalTitle')}
@@ -378,9 +490,9 @@ export default function DashboardPage() {
 
             <div className="space-y-3 overflow-y-auto flex-1">
               {/* Raw Materials */}
-              <div className="p-3.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-950/20 border border-cyan-200/50 dark:border-cyan-900/40 flex items-center justify-between">
+              <div className="p-3.5 rounded-xl bg-[#D1E4D2]/40 dark:bg-brand-forest/10 border border-brand-forest/20 dark:border-brand-forest/30 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full bg-cyan-100 dark:bg-cyan-900/60 text-cyan-600 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-full bg-[#D1E4D2] dark:bg-brand-forest/20 text-brand-forest dark:text-brand-accentGreen flex items-center justify-center">
                     <Droplet size={16} />
                   </div>
                   <div>
@@ -388,15 +500,15 @@ export default function DashboardPage() {
                     <p className="text-[11px] text-gray-500">{rawMaterials.length} {t('dashboard.itemsCount')}</p>
                   </div>
                 </div>
-                <p className="font-extrabold text-cyan-700 dark:text-cyan-300 text-sm">
+                <p className="font-extrabold text-brand-forest dark:text-brand-accentGreen text-sm">
                   {rawMaterialsValue.toFixed(2)} {t('common.currency')}
                 </p>
               </div>
 
               {/* Packaging */}
-              <div className="p-3.5 rounded-xl bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200/50 dark:border-purple-900/40 flex items-center justify-between">
+              <div className="p-3.5 rounded-xl bg-[#E8F0E7]/60 dark:bg-brand-sage/10 border border-brand-sage/30 dark:border-brand-sage/20 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-600 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-full bg-[#E8F0E7] dark:bg-brand-sage/20 text-brand-sage flex items-center justify-center">
                     <Package size={16} />
                   </div>
                   <div>
@@ -404,15 +516,15 @@ export default function DashboardPage() {
                     <p className="text-[11px] text-gray-500">{packagingMaterials.length} {t('dashboard.itemsCount')}</p>
                   </div>
                 </div>
-                <p className="font-extrabold text-purple-700 dark:text-purple-300 text-sm">
+                <p className="font-extrabold text-brand-sage text-sm">
                   {packagingValue.toFixed(2)} {t('common.currency')}
                 </p>
               </div>
 
               {/* Pure Finished Products */}
-              <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/50 dark:border-emerald-900/40 flex items-center justify-between">
+              <div className="p-3.5 rounded-xl bg-[#FAEFD6]/60 dark:bg-brand-ochre/10 border border-brand-ochre/30 dark:border-brand-ochre/20 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-full bg-[#FAEFD6] dark:bg-brand-ochre/15 text-[#A37830] dark:text-brand-ochre flex items-center justify-center">
                     <ShoppingBag size={16} />
                   </div>
                   <div>
@@ -420,15 +532,15 @@ export default function DashboardPage() {
                     <p className="text-[11px] text-gray-500">{pureFinishedProducts.length} {t('dashboard.itemsCount')}</p>
                   </div>
                 </div>
-                <p className="font-extrabold text-emerald-700 dark:text-emerald-300 text-sm">
+                <p className="font-extrabold text-[#A37830] dark:text-brand-ochre text-sm">
                   {pureFinishedValue.toFixed(2)} {t('common.currency')}
                 </p>
               </div>
 
               {/* Composite Products */}
-              <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/50 dark:border-indigo-900/40 flex items-center justify-between">
+              <div className="p-3.5 rounded-xl bg-[#D6EDE0]/60 dark:bg-brand-accentGreen/10 border border-brand-accentGreen/30 dark:border-brand-accentGreen/20 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-600 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-full bg-[#D6EDE0] dark:bg-brand-accentGreen/20 text-brand-accentGreen flex items-center justify-center">
                     <FlaskConical size={16} />
                   </div>
                   <div>
@@ -436,7 +548,7 @@ export default function DashboardPage() {
                     <p className="text-[11px] text-gray-500">{compositeProducts.length} {t('dashboard.itemsCount')}</p>
                   </div>
                 </div>
-                <p className="font-extrabold text-indigo-700 dark:text-indigo-300 text-sm">
+                <p className="font-extrabold text-brand-accentGreen text-sm">
                   {compositeValue.toFixed(2)} {t('common.currency')}
                 </p>
               </div>
@@ -483,7 +595,12 @@ export default function DashboardPage() {
 
             <div className="overflow-y-auto flex-1 space-y-4 pr-1 text-xs">
               {totalLowStock === 0 ? (
-                <p className="text-center py-8 text-emerald-600 font-bold">{t('dashboard.noLowStockItems')}</p>
+                <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-brand-sand dark:bg-brand-slate flex items-center justify-center mb-3 border border-brand-lightBorder dark:border-brand-darkBorder">
+                    <AlertTriangle size={24} className="text-brand-sage" />
+                  </div>
+                  <p className="font-display font-semibold text-sm text-brand-forest dark:text-brand-beige">{t('dashboard.noLowStockItems')}</p>
+                </div>
               ) : (
                 <>
                   {/* Raw Materials Section */}
@@ -493,20 +610,29 @@ export default function DashboardPage() {
                         <Droplet size={14} /> {t('dashboard.rawMaterialsCategory')} ({lowStockRM.length})
                       </h4>
                       <div className="space-y-1.5">
-                        {lowStockRM.map((m) => (
-                          <div key={m._id} className="p-2.5 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 flex items-center justify-between">
-                            <div>
-                              <strong className="text-gray-800 dark:text-gray-100 text-xs block">{m.name}</strong>
-                              <span className="text-[11px] text-gray-500">{t('dashboard.minThreshold')} {m.lowStockThresholdBase} {m.baseUnit}</span>
+                        {lowStockRM.map((m) => {
+                          const pct = m.lowStockThresholdBase > 0 ? Math.min((m.stockBase / m.lowStockThresholdBase) * 100, 100) : 0;
+                          const barColor = pct < 30 ? 'bg-red-500' : pct < 70 ? 'bg-amber-500' : 'bg-brand-sage';
+                          return (
+                            <div key={m._id} className="p-2.5 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40">
+                              <div className="flex items-center justify-between mb-1.5">
+                                <div>
+                                  <strong className="text-gray-800 dark:text-gray-100 text-xs block">{m.name}</strong>
+                                  <span className="text-[11px] text-gray-500">{t('dashboard.minThreshold')} {m.lowStockThresholdBase} {m.baseUnit}</span>
+                                </div>
+                                <div className="text-end">
+                                  <span className="font-extrabold text-rose-600 text-xs block">{m.stockBase} {m.baseUnit}</span>
+                                  <Link to="/raw-materials" onClick={() => setShowLowStockModal(false)} className="text-[10px] text-amber-700 dark:text-amber-400 underline font-bold">
+                                    {t('dashboard.logSupplyAction')}
+                                  </Link>
+                                </div>
+                              </div>
+                              <div className="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                                <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+                              </div>
                             </div>
-                            <div className="text-end">
-                              <span className="font-extrabold text-rose-600 text-xs block">{m.stockBase} {m.baseUnit}</span>
-                              <Link to="/raw-materials" onClick={() => setShowLowStockModal(false)} className="text-[10px] text-amber-700 dark:text-amber-400 underline font-bold">
-                                {t('dashboard.logSupplyAction')}
-                              </Link>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -514,24 +640,33 @@ export default function DashboardPage() {
                   {/* Packaging Section */}
                   {lowStockPkg.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="font-bold text-purple-700 dark:text-purple-400 flex items-center gap-1.5 border-b pb-1">
+                      <h4 className="font-bold text-brand-sage flex items-center gap-1.5 border-b pb-1">
                         <Package size={14} /> {t('dashboard.packagingCategory')} ({lowStockPkg.length})
                       </h4>
                       <div className="space-y-1.5">
-                        {lowStockPkg.map((p) => (
-                          <div key={p._id} className="p-2.5 rounded-xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-900/40 flex items-center justify-between">
-                            <div>
-                              <strong className="text-gray-800 dark:text-gray-100 text-xs block">{p.name}</strong>
-                              <span className="text-[11px] text-gray-500">{t('dashboard.minThreshold')} {p.lowStockThresholdPcs} {t('common.pcs')}</span>
+                        {lowStockPkg.map((p) => {
+                          const pct = p.lowStockThresholdPcs > 0 ? Math.min((p.stockPcs / p.lowStockThresholdPcs) * 100, 100) : 0;
+                          const barColor = pct < 30 ? 'bg-red-500' : pct < 70 ? 'bg-amber-500' : 'bg-brand-sage';
+                          return (
+                            <div key={p._id} className="p-2.5 rounded-xl bg-[#E8F0E7]/50 dark:bg-brand-sage/10 border border-brand-sage/30 dark:border-brand-sage/20">
+                              <div className="flex items-center justify-between mb-1.5">
+                                <div>
+                                  <strong className="text-gray-800 dark:text-gray-100 text-xs block">{p.name}</strong>
+                                  <span className="text-[11px] text-gray-500">{t('dashboard.minThreshold')} {p.lowStockThresholdPcs} {t('common.pcs')}</span>
+                                </div>
+                                <div className="text-end">
+                                  <span className="font-extrabold text-rose-600 text-xs block">{p.stockPcs} {t('common.pcs')}</span>
+                                  <Link to="/packaging" onClick={() => setShowLowStockModal(false)} className="text-[10px] text-brand-sage underline font-bold">
+                                    {t('dashboard.addPackagingAction')}
+                                  </Link>
+                                </div>
+                              </div>
+                              <div className="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                                <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+                              </div>
                             </div>
-                            <div className="text-end">
-                              <span className="font-extrabold text-rose-600 text-xs block">{p.stockPcs} {t('common.pcs')}</span>
-                              <Link to="/packaging" onClick={() => setShowLowStockModal(false)} className="text-[10px] text-purple-700 dark:text-purple-400 underline font-bold">
-                                {t('dashboard.addPackagingAction')}
-                              </Link>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -539,24 +674,33 @@ export default function DashboardPage() {
                   {/* Finished Products Section */}
                   {lowStockFP.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1.5 border-b pb-1">
+                      <h4 className="font-bold text-brand-forest dark:text-brand-accentGreen flex items-center gap-1.5 border-b pb-1">
                         <ShoppingBag size={14} /> {t('dashboard.finishedProductsCategory')} ({lowStockFP.length})
                       </h4>
                       <div className="space-y-1.5">
-                        {lowStockFP.map((p) => (
-                          <div key={p._id} className="p-2.5 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 flex items-center justify-between">
-                            <div>
-                              <strong className="text-gray-800 dark:text-gray-100 text-xs block">{p.name}</strong>
-                              <span className="text-[11px] text-gray-500">{t('dashboard.minThreshold')} {p.lowStockThresholdUnits} {t('common.pcs')}</span>
+                        {lowStockFP.map((p) => {
+                          const pct = p.lowStockThresholdUnits > 0 ? Math.min((p.stockUnits / p.lowStockThresholdUnits) * 100, 100) : 0;
+                          const barColor = pct < 30 ? 'bg-red-500' : pct < 70 ? 'bg-amber-500' : 'bg-brand-sage';
+                          return (
+                            <div key={p._id} className="p-2.5 rounded-xl bg-[#D1E4D2]/40 dark:bg-brand-forest/10 border border-brand-forest/20 dark:border-brand-forest/30">
+                              <div className="flex items-center justify-between mb-1.5">
+                                <div>
+                                  <strong className="text-gray-800 dark:text-gray-100 text-xs block">{p.name}</strong>
+                                  <span className="text-[11px] text-gray-500">{t('dashboard.minThreshold')} {p.lowStockThresholdUnits} {t('common.pcs')}</span>
+                                </div>
+                                <div className="text-end">
+                                  <span className="font-extrabold text-rose-600 text-xs block">{p.stockUnits} {t('common.pcs')}</span>
+                                  <Link to="/production" onClick={() => setShowLowStockModal(false)} className="text-[10px] text-brand-forest dark:text-brand-accentGreen underline font-bold">
+                                    {t('dashboard.runProductionAction')}
+                                  </Link>
+                                </div>
+                              </div>
+                              <div className="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                                <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+                              </div>
                             </div>
-                            <div className="text-end">
-                              <span className="font-extrabold text-rose-600 text-xs block">{p.stockUnits} {t('common.pcs')}</span>
-                              <Link to="/production" onClick={() => setShowLowStockModal(false)} className="text-[10px] text-blue-700 dark:text-blue-400 underline font-bold">
-                                {t('dashboard.runProductionAction')}
-                              </Link>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}

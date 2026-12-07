@@ -30,6 +30,18 @@ export async function connectDB(): Promise<void> {
   });
 
   console.log(`[mongodb] connected → ${mongoose.connection.name}`);
+
+  // Sync indexes — log failures without crashing the server so a duplicate
+  // receiptNumber in an existing collection doesn't block startup.
+  mongoose.connection.once('open', () => {
+    mongoose.modelNames().forEach((name) => {
+      mongoose.model(name).syncIndexes().catch((err: Error) => {
+        console.error(`[mongodb] index sync failed for model "${name}": ${err.message}`);
+        console.error('[mongodb] run "npx ts-node src/scripts/pre-deploy-check.ts" to fix duplicates.');
+      });
+    });
+  });
+
   await seedDefaults();
 }
 

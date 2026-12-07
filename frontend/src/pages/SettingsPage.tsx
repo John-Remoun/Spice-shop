@@ -48,7 +48,7 @@ export default function SettingsPage() {
 
   // Store Settings state (Only Store Name as requested)
   const [storeSuccessMsg, setStoreSuccessMsg] = useState(false);
-  const [storeName, setStoreName] = useState('Spice shop');
+  const [storeName, setStoreName] = useState('');
 
   // Profile Update state
   const [profileSuccessMsg, setProfileSuccessMsg] = useState(false);
@@ -97,7 +97,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (settings) {
-      setStoreName(settings.storeName || 'Spice shop');
+      setStoreName(settings.storeName || '');
     }
   }, [settings]);
 

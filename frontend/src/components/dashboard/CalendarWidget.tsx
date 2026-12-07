@@ -30,6 +30,7 @@ interface DailySnapshotSummary {
   totalRevenue: number;
   totalPaidRevenue?: number;
   totalInvoicedRevenue?: number;
+  totalRemainingDebt?: number;
   totalProfit: number;
   totalSalesCount: number;
   totalProductionBatches: number;
@@ -474,21 +475,28 @@ export const CalendarWidget: React.FC = () => {
 
             const snap = daysMap.get(fullDateStr);
             const isToday = fullDateStr === todayStr;
-            const hasSales = snap && snap.totalRevenue > 0;
+            const hasSales = snap && (snap.totalPaidRevenue ?? snap.totalRevenue) > 0;
+            const hasDebt = snap && (snap.totalRemainingDebt ?? 0) > 0;
+            const paidRev = snap ? (snap.totalPaidRevenue ?? snap.totalRevenue) : 0;
+            const profit = snap ? snap.totalProfit : 0;
+            const isProfitable = profit > 0;
 
             return (
               <button
                 key={fullDateStr}
                 onClick={() => handleDateClick(fullDateStr)}
-                className={`h-14 p-1.5 rounded-lg border text-right flex flex-col justify-between transition-all relative overflow-hidden group ${
+                className={`h-[4.5rem] p-1.5 rounded-lg border text-right flex flex-col justify-between transition-all relative overflow-hidden group ${
                   isToday
                     ? 'border-emerald-600 bg-emerald-50/80 dark:bg-[#1F3324] ring-1 ring-emerald-500/30'
+                    : hasSales
+                    ? 'border-[#B5CBBE] dark:border-[#2D4635] bg-[#F5FAF6]/80 dark:bg-[#192B1E] hover:border-emerald-500 dark:hover:border-[#38523C]'
                     : 'border-[#E8E2CF] dark:border-[#263A2A] bg-[#FAF7EE]/60 dark:bg-[#17241C] hover:border-[#B5CBBE] dark:hover:border-[#38523C] hover:bg-emerald-50/40 dark:hover:bg-[#203325]'
                 }`}
               >
+                {/* Row 1: day number + indicator dots */}
                 <div className="flex items-center justify-between w-full">
                   <span
-                    className={`text-[11px] font-bold w-4 h-4 rounded-full flex items-center justify-center ${
+                    className={`text-[11px] font-bold w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                       isToday
                         ? 'bg-emerald-600 text-white'
                         : 'text-gray-700 dark:text-[#E8E1CE] group-hover:text-emerald-600 dark:group-hover:text-[#F5EFE0]'
@@ -497,15 +505,28 @@ export const CalendarWidget: React.FC = () => {
                     {dayNum}
                   </span>
 
-                  {snap && snap.totalProductionBatches > 0 && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" title={`${snap.totalProductionBatches} batch`} />
-                  )}
+                  <div className="flex items-center gap-0.5">
+                    {snap && snap.totalProductionBatches > 0 && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" title={`${snap.totalProductionBatches} دفعة إنتاج`} />
+                    )}
+                    {hasDebt && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="يوجد آجل غير مسدد" />
+                    )}
+                  </div>
                 </div>
 
+                {/* Row 2+3: revenue + profit/debt details */}
                 {hasSales ? (
-                  <div className="w-full text-right">
-                    <div className="text-[10px] font-extrabold text-emerald-600 dark:text-[#E6DCB8] truncate leading-tight">
-                      {snap.totalRevenue >= 1000 ? `${(snap.totalRevenue / 1000).toFixed(1)}k` : snap.totalRevenue} {t('common.currency')}
+                  <div className="w-full space-y-0.5">
+                    <div className="text-[10px] font-extrabold text-emerald-700 dark:text-[#E6DCB8] truncate leading-tight">
+                      {paidRev >= 1000 ? `${(paidRev / 1000).toFixed(1)}k` : paidRev.toFixed(0)} {t('common.currency')}
+                    </div>
+                    <div className={`text-[9px] font-bold truncate leading-tight ${
+                      isProfitable
+                        ? 'text-teal-600 dark:text-teal-400'
+                        : 'text-rose-500 dark:text-rose-400'
+                    }`}>
+                      {isProfitable ? '+' : ''}{profit >= 1000 ? `${(profit / 1000).toFixed(1)}k` : profit.toFixed(0)}
                     </div>
                   </div>
                 ) : (

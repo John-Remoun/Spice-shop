@@ -77,10 +77,10 @@ export async function sendEmail(recipients: string[], subject: string, htmlConte
  */
 export async function sendOtpEmail(toEmail: string, otpCode: string) {
   if (!toEmail) return;
-  console.log(`[OTP Email] Dispatching 6-digit OTP (${otpCode}) to: ${toEmail}`);
+  console.log(`[OTP Email] Dispatching OTP to: ${toEmail.substring(0, 3)}***`);
   await sendEmail(
     [toEmail],
-    `كود التحقق الخاص بك لإعادة تعيين كلمة السر: ${otpCode}`,
+    'كود التحقق الخاص بك — محل العطور',
     `
       <div style="font-family: Arial, sans-serif; direction: rtl; text-align: right; padding: 25px; background-color: #f9f9f9; border-radius: 12px; border: 1px solid #e5e7eb;">
         <h2 style="color: #15803d; margin-top: 0;">كود التحقق لإعادة تعيين كلمة السر (OTP)</h2>
@@ -99,7 +99,8 @@ export async function sendOtpEmail(toEmail: string, otpCode: string) {
  * Explicitly excludes system/admin emails specified by user: e2989633@gmail.com and pssystem74@gmail.com
  */
 export async function getRecipientEmails(): Promise<string[]> {
-  const EXCLUDED_EMAILS = ['e2989633@gmail.com', 'pssystem74@gmail.com'];
+  const EXCLUDED_EMAILS = (process.env.REPORT_EXCLUDED_EMAILS || '')
+    .split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
   const allUsers: IUser[] = await User.find({
     email: { $exists: true, $ne: '' },
