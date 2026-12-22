@@ -13,9 +13,11 @@ app.use(
     origin: (origin, callback) => {
       // Allow requests with no origin (like mobile apps, curl, server-to-server)
       if (!origin) return callback(null, true);
-      const allowedOrigins = process.env.CORS_ORIGIN
+      const envOrigins = process.env.CORS_ORIGIN
         ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim().replace(/\/$/, ''))
         : [];
+      // Production frontend is always allowed so a missing/stale CORS_ORIGIN can't lock the app out.
+      const allowedOrigins = envOrigins.length > 0 ? [...envOrigins, 'https://spice-shop-eight.vercel.app'] : [];
       
       const cleanOrigin = origin.replace(/\/$/, '');
       if (
