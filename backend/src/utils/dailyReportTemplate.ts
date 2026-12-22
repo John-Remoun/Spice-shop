@@ -27,6 +27,10 @@ export interface ReportEmailData {
   totalUnrealizedGrossMargin?: number;
   totalRealizedProfit: number;  // صافي الربح المحصل
   totalInvoicedProfit: number;  // صافي الربح الكلي للفواتير
+  paidFromMonthInvoices?: number;     // كاش محصّل من فواتير صدرت في نفس الشهر
+  paidFromEarlierInvoices?: number;   // كاش محصّل من فواتير شهور سابقة
+  debtFromMonthInvoices?: number;     // متبقي على فواتير الشهر
+  debtFromEarlierInvoices?: number;   // متبقي على فواتير شهور سابقة
   totalExpenses: number;
   totalSalesCount: number;
   totalProductionBatches: number;
@@ -49,6 +53,10 @@ export function generateReportHtml(data: ReportEmailData): string {
     totalUnrealizedGrossMargin,
     totalRealizedProfit,
     totalInvoicedProfit,
+    paidFromMonthInvoices = 0,
+    paidFromEarlierInvoices = 0,
+    debtFromMonthInvoices = 0,
+    debtFromEarlierInvoices = 0,
     totalExpenses,
     totalSalesCount,
     totalProductionBatches,
@@ -114,20 +122,31 @@ export function generateReportHtml(data: ReportEmailData): string {
     const unrealizedMargin = totalUnrealizedGrossMargin ?? 0;
 
     kpiCardsHtml = `
+      <!-- Row 0: Total invoiced this month -->
+      <tr>
+        <td colspan="2" style="padding: 6px;">
+          <div style="background-color: #eff6ff; border: 1.5px solid #bfdbfe; border-radius: 12px; padding: 16px; text-align: center;">
+            <div style="font-size: 12px; color: #1d4ed8; font-weight: 700; margin-bottom: 6px;">🧾 إجمالي مبيعات الشهر (فواتير صدرت)</div>
+            <div style="font-size: 22px; font-weight: 800; color: #1e40af; letter-spacing: -0.5px;">${fmtCurrency(totalInvoicedRevenue)} ${currencySymbol}</div>
+            <div style="font-size: 11px; color: #2563eb; margin-top: 4px; font-weight: 600;">قيمة كل الفواتير اللي اتعملت خلال الشهر، سواء اتدفعت أو لسه</div>
+          </div>
+        </td>
+      </tr>
+
       <!-- Row 1: Green Cards -->
       <tr>
         <td width="50%" style="padding: 6px;">
           <div style="background-color: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 12px; padding: 16px; text-align: center;">
             <div style="font-size: 12px; color: #047857; font-weight: 700; margin-bottom: 6px;">💵 الإيرادات المحصلة (نقداً)</div>
             <div style="font-size: 22px; font-weight: 800; color: #065f46; letter-spacing: -0.5px;">${fmtCurrency(totalPaidRevenue)} ${currencySymbol}</div>
-            <div style="font-size: 11px; color: #059669; margin-top: 4px; font-weight: 600;">من إجمالي فواتير بقيمة ${fmtCurrency(totalInvoicedRevenue)} ${currencySymbol}</div>
+            <div style="font-size: 11px; color: #059669; margin-top: 4px; font-weight: 600;">فلوس دخلت فعلاً خلال الشهر: ${fmtCurrency(paidFromMonthInvoices)} من فواتير الشهر + ${fmtCurrency(paidFromEarlierInvoices)} من فواتير شهور سابقة</div>
           </div>
         </td>
         <td width="50%" style="padding: 6px;">
           <div style="background-color: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 12px; padding: 16px; text-align: center;">
             <div style="font-size: 12px; color: #047857; font-weight: 700; margin-bottom: 6px;">💵 صافي الربح المحصّل (الفعلي)</div>
-            <div style="font-size: 22px; font-weight: 800; color: #065f46; letter-spacing: -0.5px;">${fmtCurrency(realizedMargin)} ${currencySymbol}</div>
-            <div style="font-size: 11px; color: #059669; margin-top: 4px; font-weight: 600;">المحسوب بناءً على الكاش المحصّل فقط</div>
+            <div style="font-size: 22px; font-weight: 800; color: #065f46; letter-spacing: -0.5px;">${fmtCurrency(totalRealizedProfit)} ${currencySymbol}</div>
+            <div style="font-size: 11px; color: #059669; margin-top: 4px; font-weight: 600;">ربح الكاش المحصّل ${fmtCurrency(realizedMargin)} − مصاريف الشهر ${fmtCurrency(totalExpenses)}</div>
           </div>
         </td>
       </tr>
@@ -138,14 +157,14 @@ export function generateReportHtml(data: ReportEmailData): string {
           <div style="background-color: #fffbeb; border: 1.5px solid #fde68a; border-radius: 12px; padding: 16px; text-align: center;">
             <div style="font-size: 12px; color: #b45309; font-weight: 700; margin-bottom: 6px;">⏳ المتبقي غير المدفوع (آجل)</div>
             <div style="font-size: 22px; font-weight: 800; color: #92400e; letter-spacing: -0.5px;">${fmtCurrency(totalRemainingDebt)} ${currencySymbol}</div>
-            <div style="font-size: 11px; color: #d97706; margin-top: 4px; font-weight: 600;">مستحقات على العملاء لم تُحصل بعد</div>
+            <div style="font-size: 11px; color: #d97706; margin-top: 4px; font-weight: 600;">إجمالي ديون العملاء آخر الشهر: ${fmtCurrency(debtFromMonthInvoices)} من فواتير الشهر + ${fmtCurrency(debtFromEarlierInvoices)} من شهور سابقة</div>
           </div>
         </td>
         <td width="50%" style="padding: 6px;">
           <div style="background-color: #fffbeb; border: 1.5px solid #fde68a; border-radius: 12px; padding: 16px; text-align: center;">
-            <div style="font-size: 12px; color: #b45309; font-weight: 700; margin-bottom: 6px;">⏳ صافي الربح غير المحصل (آجل)</div>
+            <div style="font-size: 12px; color: #b45309; font-weight: 700; margin-bottom: 6px;">⏳ الربح المتوقع من الآجل</div>
             <div style="font-size: 22px; font-weight: 800; color: #92400e; letter-spacing: -0.5px;">${fmtCurrency(unrealizedMargin)} ${currencySymbol}</div>
-            <div style="font-size: 11px; color: #d97706; margin-top: 4px; font-weight: 600;">أرباح متوقعة عند سداد باقي الآجل</div>
+            <div style="font-size: 11px; color: #d97706; margin-top: 4px; font-weight: 600;">ربح إجمالي (قبل المصاريف) هيتحقق لما العملاء يسددوا الديون دي</div>
           </div>
         </td>
       </tr>
@@ -306,6 +325,21 @@ export function generateReportHtml(data: ReportEmailData): string {
 
           <!-- Section 3: Fixed Expenses Table -->
           ${fixedExpensesSection}
+
+          ${isMonthlyReport ? `
+          <!-- How to read these numbers -->
+          <tr>
+            <td style="padding: 0 24px 24px 24px;">
+              <div style="background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; font-size: 12px; line-height: 1.9; color: #374151;">
+                <div style="font-weight: 800; color: #111827; margin-bottom: 4px;">ℹ️ إزاي تقرأ الأرقام دي؟</div>
+                • <strong>إجمالي مبيعات الشهر</strong> = قيمة الفواتير اللي اتعملت، حتى لو العميل لسه مدفعش.<br>
+                • <strong>الإيرادات المحصلة</strong> = الفلوس اللي دخلت الخزنة فعلاً في الشهر، وممكن تكون من فواتير شهور قبل كده، فمش لازم تساوي المبيعات.<br>
+                • <strong>المبيعات والمحصّل مش بيتجمعوا</strong>: الفاتورة اللي اتباعت آجل وبعدين اتدفعت بتظهر في الاتنين.<br>
+                • <strong>صافي الربح الفعلي</strong> = (سعر البيع − تكلفة المنتج) على الكاش المحصّل فقط، ناقص المصاريف الثابتة.<br>
+                • <strong>الديون</strong> = كل اللي على العملاء آخر الشهر، من فواتير الشهر ومن اللي قبلها.
+              </div>
+            </td>
+          </tr>` : ''}
 
           <!-- Footer -->
           <tr>

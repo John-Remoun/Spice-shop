@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RefreshCw } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
@@ -11,6 +11,7 @@ interface WelcomeLoadingScreenProps {
 export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }: WelcomeLoadingScreenProps) {
   const [progress, setProgress] = useState(15);
   const [isDone, setIsDone] = useState(false);
+  const isDoneRef = useRef(false);
   const [hasError, setHasError] = useState(false);
   const [showExit, setShowExit] = useState(false);
 
@@ -50,6 +51,7 @@ export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }:
         if (cancelled) return;
         clearInterval(interval);
         setProgress(100);
+        isDoneRef.current = true;
         setIsDone(true);
 
         setTimeout(() => {
@@ -64,9 +66,9 @@ export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }:
 
     checkServer();
 
-    // Safety timeout
+    // Safety timeout — use ref to avoid stale closure on isDone state
     const safetyTimer = setTimeout(() => {
-      if (!isDone) {
+      if (!isDoneRef.current) {
         setHasError(true);
       }
     }, 50000);

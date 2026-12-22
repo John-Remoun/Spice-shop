@@ -1,7 +1,6 @@
 import { Response } from 'express';
 import argon2 from 'argon2';
 import User from '../models/User';
-import Setting from '../models/Setting';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import { UserRole } from '../types/enums';
 
@@ -48,15 +47,6 @@ export async function createUser(req: AuthenticatedRequest, res: Response) {
       createdBy: req.user!.id,
     });
 
-    // Also update supportEmail in settings if email is provided
-    if (email && email.trim()) {
-      await Setting.findOneAndUpdate(
-        { singleton: 'GLOBAL' },
-        { supportEmail: email.toLowerCase().trim() },
-        { upsert: true }
-      );
-    }
-
     return res.status(201).json({
       _id: user._id,
       fullName: user.fullName,
@@ -94,14 +84,6 @@ export async function updateProfile(req: AuthenticatedRequest, res: Response) {
       const cleanEmail = email ? email.toLowerCase().trim() : undefined;
       user.email = cleanEmail;
       
-      // Sync to Global Setting supportEmail
-      if (cleanEmail) {
-        await Setting.findOneAndUpdate(
-          { singleton: 'GLOBAL' },
-          { supportEmail: cleanEmail },
-          { upsert: true }
-        );
-      }
     }
 
     if (newPassword && newPassword.trim()) {

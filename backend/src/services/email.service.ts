@@ -5,6 +5,7 @@ import Sale, { ISale } from '../models/Sale';
 import ProductionBatch, { IProductionBatch } from '../models/ProductionBatch';
 import Expense, { IExpense } from '../models/Expense';
 import { generateReportHtml } from '../utils/dailyReportTemplate';
+import { getMonthRange } from '../utils/dateUtils';
 
 /**
  * Core function to send transactional emails via Brevo HTTP API (Port 443).
@@ -77,10 +78,10 @@ export async function sendEmail(recipients: string[], subject: string, htmlConte
  */
 export async function sendOtpEmail(toEmail: string, otpCode: string) {
   if (!toEmail) return;
-  console.log(`[OTP Email] Dispatching 6-digit OTP (${otpCode}) to: ${toEmail}`);
+  console.log(`[OTP Email] Dispatching OTP to: ${toEmail.substring(0, 3)}***`);
   await sendEmail(
     [toEmail],
-    `كود التحقق الخاص بك لإعادة تعيين كلمة السر: ${otpCode}`,
+    'كود التحقق الخاص بك — محل العطور',
     `
       <div style="font-family: Arial, sans-serif; direction: rtl; text-align: right; padding: 25px; background-color: #f9f9f9; border-radius: 12px; border: 1px solid #e5e7eb;">
         <h2 style="color: #15803d; margin-top: 0;">كود التحقق لإعادة تعيين كلمة السر (OTP)</h2>
@@ -99,7 +100,8 @@ export async function sendOtpEmail(toEmail: string, otpCode: string) {
  * Explicitly excludes system/admin emails specified by user: e2989633@gmail.com and pssystem74@gmail.com
  */
 export async function getRecipientEmails(): Promise<string[]> {
-  const EXCLUDED_EMAILS = ['e2989633@gmail.com', 'pssystem74@gmail.com'];
+  const EXCLUDED_EMAILS = (process.env.REPORT_EXCLUDED_EMAILS || '')
+    .split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
   const allUsers: IUser[] = await User.find({
     email: { $exists: true, $ne: '' },
@@ -266,9 +268,7 @@ export async function sendDailyReportEmail(targetDate: Date = new Date()) {
  * Generates Monthly Report data and compiled HTML template.
  */
 export async function getMonthlyReportData(year: number, month: number) {
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const startOfMonth = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  const endOfMonth = new Date(year, month - 1, daysInMonth, 23, 59, 59, 999);
+  const { startOfMonth, endOfMonth, daysInMonth } = getMonthRange(year, month);
 
   const monthStr = month < 10 ? `0${month}` : `${month}`;
   const periodLabel = `شهـر ${monthStr}/${year}`;
@@ -286,10 +286,31 @@ export async function getMonthlyReportData(year: number, month: number) {
 
   let totalInvoicedRevenue = 0;
   let totalPaidRevenue = 0;
-  let totalRemainingDebt = 0;
+  let paidFromMonthInvoices = 0;
+  let paidFromEarlierInvoices = 0;
   let totalInvoicedGrossMargin = 0;
   let totalRealizedGrossMargin = 0;
+
+  // Cumulative cash received on/before month end; legacy sales have no payments array, only paidAmount.
+  const paidUpTo = (s: ISale) =>
+    (s.payments || []).length > 0
+      ? s.payments.filter((p) => new Date(p.paidAt) <= endOfMonth).reduce((sum, p) => sum + (p.amount || 0), 0)
+      : s.paidAmount || 0;
+
+  // Debt is measured over ALL invoices issued up to month end, so old unpaid invoices are never dropped from view.
+  const allSales: ISale[] = await Sale.find({ createdAt: { $lte: endOfMonth } });
+  let debtFromMonthInvoices = 0;
+  let debtFromEarlierInvoices = 0;
   let totalUnrealizedGrossMargin = 0;
+  for (const s of allSales) {
+    const total = s.total || 0;
+    const remaining = Math.max(0, total - paidUpTo(s));
+    if (remaining <= 0) continue;
+    if (new Date(s.createdAt) >= startOfMonth) debtFromMonthInvoices += remaining;
+    else debtFromEarlierInvoices += remaining;
+    totalUnrealizedGrossMargin += total > 0 ? remaining * ((s.grossMargin || 0) / total) : 0;
+  }
+  const totalRemainingDebt = debtFromMonthInvoices + debtFromEarlierInvoices;
 
   const invoices = sales.map((s) => {
     const total = s.total || 0;
@@ -309,12 +330,7 @@ export async function getMonthlyReportData(year: number, month: number) {
       paidInMonth = s.paidAmount || 0;
     }
 
-    // Cumulative payments made ON or BEFORE the end of this month
-    const paymentsUpToMonth = (s.payments || []).filter((p) => {
-      const pDate = new Date(p.paidAt);
-      return pDate <= endOfMonth;
-    });
-    const paidUpToMonth = paymentsUpToMonth.reduce((sum, p) => sum + (p.amount || 0), 0);
+    const paidUpToMonth = paidUpTo(s);
     const remainingAsOfMonth = Math.max(0, total - paidUpToMonth);
 
     const realizedInMonth = paidInMonth * marginRatio;
@@ -324,13 +340,10 @@ export async function getMonthlyReportData(year: number, month: number) {
     const createdInMonth = new Date(s.createdAt) >= startOfMonth && new Date(s.createdAt) <= endOfMonth;
     if (createdInMonth) {
       totalInvoicedRevenue += total;
-      totalRemainingDebt += remainingAsOfMonth;
       totalInvoicedGrossMargin += grossMargin;
-    }
-
-    // Unrealized profit remaining on invoices
-    if (remainingAsOfMonth > 0) {
-      totalUnrealizedGrossMargin += remainingAsOfMonth * marginRatio;
+      paidFromMonthInvoices += paidInMonth;
+    } else {
+      paidFromEarlierInvoices += paidInMonth;
     }
 
     let paymentStatusInMonth: 'PAID' | 'UNPAID' | 'PARTIAL' = 'UNPAID';
@@ -379,11 +392,19 @@ export async function getMonthlyReportData(year: number, month: number) {
   const totalRealizedProfit = Math.round((totalRealizedGrossMargin - totalExpenses) * 100) / 100;
   const totalInvoicedProfit = Math.round((totalInvoicedGrossMargin - totalExpenses) * 100) / 100;
 
+  const breakdown = {
+    paidFromMonthInvoices,
+    paidFromEarlierInvoices,
+    debtFromMonthInvoices,
+    debtFromEarlierInvoices,
+  };
+
   const html = generateReportHtml({
     storeName,
     periodTitle: `التقرير الشهري الشامل - ${periodLabel}`,
     salesTableTitle: 'تفاصيل عمليات البيع الشهرية',
     dateStr: `${periodLabel} (1 - ${daysInMonth})`,
+    ...breakdown,
     totalPaidRevenue,
     totalInvoicedRevenue,
     totalRemainingDebt,
@@ -404,6 +425,7 @@ export async function getMonthlyReportData(year: number, month: number) {
     storeName,
     periodLabel,
     dateStr: `${periodLabel} (1 - ${daysInMonth})`,
+    ...breakdown,
     totalPaidRevenue,
     totalInvoicedRevenue,
     totalRemainingDebt,

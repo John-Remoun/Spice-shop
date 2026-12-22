@@ -61,7 +61,7 @@ const SalePaymentSchema = new Schema<ISalePayment>(
 
 const SaleSchema = new Schema<ISale>(
   {
-    receiptNumber: { type: String, required: true },
+    receiptNumber: { type: String, required: true, unique: true, index: true },
     lines: {
       type: [SaleLineSchema],
       validate: { validator: (a: unknown[]) => a.length > 0, message: 'Sale needs at least one line' },
@@ -88,5 +88,10 @@ const SaleSchema = new Schema<ISale>(
   },
   { timestamps: true }
 );
+
+SaleSchema.index({ createdAt: -1 });
+SaleSchema.index({ customerPhone: 1 });
+SaleSchema.index({ paymentStatus: 1 });
+SaleSchema.index({ year: 1, month: 1 });
 
 export default model<ISale>('Sale', SaleSchema);

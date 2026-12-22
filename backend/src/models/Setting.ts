@@ -9,6 +9,7 @@ export interface ISetting extends Document {
   whatsappSenderPhone?: string;
   vapidPublicKey?: string; // exposed to frontend for push subscription
   singleton: 'GLOBAL'; // fixed value enforces one document per collection
+  receiptCounter: number; // atomic counter for sequential receipt numbers
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,6 +24,7 @@ const SettingSchema = new Schema<ISetting>(
     whatsappSenderPhone: String,
     vapidPublicKey: String,
     singleton: { type: String, enum: ['GLOBAL'], default: 'GLOBAL', unique: true },
+    receiptCounter: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
