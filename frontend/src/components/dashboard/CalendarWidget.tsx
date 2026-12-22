@@ -24,6 +24,10 @@ import {
   Factory,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { InfoTip } from '@/components/common/InfoTip';
+
+const fmt = (n: number | undefined) =>
+  Number(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 interface DailySnapshotSummary {
   date: string;
@@ -396,6 +400,15 @@ export const CalendarWidget: React.FC = () => {
                 <h2 className="text-sm font-bold text-gray-900 dark:text-[#F5EFE0] leading-tight">
                   {t('reports.calendarTitle')}
                 </h2>
+                <InfoTip
+                  title="إزاي تقرأ التقويم؟"
+                  lines={[
+                    'كل يوم بيعرض الفلوس اللي اتقبضت فعلاً في اليوم ده (مش قيمة الفواتير).',
+                    'الربح المكتوب = ربح الفلوس المقبوضة فقط، قبل خصم مصاريف الشهر.',
+                    'علامة الآجل معناها إن في فلوس لسه على العملاء من فواتير اليوم.',
+                    'اضغط على أي يوم لتفاصيل فواتيره، وعلى زرار تقرير الشهر لملخص الشهر كله.',
+                  ]}
+                />
                 {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />}
               </div>
               <p className="text-[11px] text-gray-500 dark:text-[#D5C7A3] font-medium">
@@ -594,7 +607,10 @@ export const CalendarWidget: React.FC = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     <div className="p-2.5 bg-emerald-50/80 dark:bg-[#1A2A1E] border border-emerald-200/70 dark:border-[#263A2A] rounded-xl text-center shadow-sm">
                       <DollarSign className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mx-auto mb-1" />
-                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">المحصّل (الإيرادات)</div>
+                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">
+                        المحصّل (الإيرادات)
+                        <InfoTip title="المحصّل في اليوم" lines={['الفلوس اللي اتقبضت فعلاً في اليوم ده، حتى لو كانت لفاتورة قديمة.']} className="ms-1" />
+                      </div>
                       <div className="text-xs font-extrabold text-emerald-700 dark:text-[#E6DCB8] mt-0.5">
                         {Number(dayDetail.totalPaidRevenue ?? dayDetail.totalRevenue ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {t('common.currency')}
                       </div>
@@ -602,7 +618,10 @@ export const CalendarWidget: React.FC = () => {
 
                     <div className="p-2.5 bg-amber-50/80 dark:bg-[#2A231E] border border-amber-200/70 dark:border-[#3A2E26] rounded-xl text-center shadow-sm">
                       <Coins className="w-4 h-4 text-amber-600 dark:text-amber-400 mx-auto mb-1" />
-                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">المتبقي (الآجل)</div>
+                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">
+                        المتبقي (الآجل)
+                        <InfoTip title="المتبقي (الآجل)" lines={['اللي لسه على العملاء من فواتير اليوم ده (أو فواتير اتدفع عليها في اليوم ده)، محسوب لحد آخر اليوم.']} className="ms-1" />
+                      </div>
                       <div className="text-xs font-extrabold text-amber-700 dark:text-amber-400 mt-0.5">
                         {Number(dayDetail.totalRemainingDebt ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {t('common.currency')}
                       </div>
@@ -610,7 +629,17 @@ export const CalendarWidget: React.FC = () => {
 
                     <div className="p-2.5 bg-teal-50/80 dark:bg-[#1A2A1E] border border-teal-200/70 dark:border-[#263A2A] rounded-xl text-center shadow-sm">
                       <TrendingUp className="w-4 h-4 text-teal-600 dark:text-teal-400 mx-auto mb-1" />
-                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">{t('reports.netProfit')}</div>
+                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">
+                        الربح المحصّل (قبل المصاريف)
+                        <InfoTip
+                          title="ربح اليوم"
+                          lines={[
+                            'ربح الفلوس اللي اتقبضت في اليوم ده فقط: المبلغ المقبوض × نسبة ربح الفاتورة.',
+                            'مصاريف الشهر الثابتة مش متخصمة هنا، بتتخصم مرة واحدة في تقرير الشهر.',
+                          ]}
+                          className="ms-1"
+                        />
+                      </div>
                       <div className="text-xs font-extrabold text-teal-700 dark:text-[#E6DCB8] mt-0.5">
                         {Number(dayDetail.totalProfit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {t('common.currency')}
                       </div>
@@ -618,7 +647,10 @@ export const CalendarWidget: React.FC = () => {
 
                     <div className="p-2.5 bg-blue-50/80 dark:bg-[#1A2A1E] border border-blue-200/70 dark:border-[#263A2A] rounded-xl text-center shadow-sm">
                       <Package className="w-4 h-4 text-blue-600 dark:text-blue-400 mx-auto mb-1" />
-                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">{t('reports.batchesProduced')}</div>
+                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">
+                        {t('reports.batchesProduced')}
+                        <InfoTip title="عمليات الإنتاج" lines={['عدد دفعات التصنيع اللي اتسجلت في اليوم ده.']} className="ms-1" />
+                      </div>
                       <div className="text-xs font-extrabold text-blue-700 dark:text-[#F5EFE0] mt-0.5">
                         {dayDetail.totalProductionBatches ?? 0} {Number(dayDetail.totalProductionBatches) === 1 ? 'عملية' : 'عمليات'}
                       </div>
@@ -626,7 +658,10 @@ export const CalendarWidget: React.FC = () => {
 
                     <div className="p-2.5 bg-purple-50/80 dark:bg-[#1A2A1E] border border-purple-200/70 dark:border-[#263A2A] rounded-xl text-center shadow-sm col-span-2 sm:col-span-1">
                       <ShoppingCart className="w-4 h-4 text-purple-600 dark:text-purple-400 mx-auto mb-1" />
-                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">{t('reports.salesCount')}</div>
+                      <div className="text-[10px] text-gray-500 dark:text-[#D5C7A3] font-semibold">
+                        {t('reports.salesCount')}
+                        <InfoTip title="عدد الفواتير" lines={['الفواتير اللي اتعملت في اليوم ده، أو اللي اتسدد عليها دفعة في اليوم ده.']} className="ms-1" />
+                      </div>
                       <div className="text-xs font-extrabold text-purple-700 dark:text-[#F5EFE0] mt-0.5">
                         {dayDetail.totalSalesCount || dayDetail.invoicesBreakdown?.length || 0} {(Number(dayDetail.totalSalesCount || dayDetail.invoicesBreakdown?.length) === 1) ? 'فاتورة' : 'فواتير'}
                       </div>
@@ -844,6 +879,28 @@ export const CalendarWidget: React.FC = () => {
                 <>
                   {/* القسم الأول: كروت الإحصائيات الشهرية */}
                   <div className="space-y-3">
+                    {/* إجمالي مبيعات الشهر (فواتير صدرت) */}
+                    <div className="p-4 bg-blue-50/90 dark:bg-[#1A2230] border border-blue-300 dark:border-[#2E3F5A] rounded-2xl text-center shadow-sm flex flex-col justify-center items-center">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-blue-800 dark:text-blue-300 mb-1">
+                        <Receipt className="w-4 h-4 text-blue-600" />
+                        <span>إجمالي مبيعات الشهر (فواتير صدرت)</span>
+                        <InfoTip
+                          title="إجمالي مبيعات الشهر"
+                          lines={[
+                            'مجموع قيمة كل الفواتير اللي اتعملت في الشهر ده.',
+                            'بيتحسب سواء العميل دفع أو لسه (آجل).',
+                            'ده الرقم اللي بيقول "بعنا بكام"، مش "قبضنا كام".',
+                          ]}
+                        />
+                      </div>
+                      <div className="text-xl sm:text-2xl font-black text-blue-700 dark:text-blue-300">
+                        {fmt(monthlyPreview.totalInvoicedRevenue)} <span className="text-xs font-bold">{t('common.currency')}</span>
+                      </div>
+                      <div className="text-[11px] text-blue-600 dark:text-blue-400 mt-1 font-medium">
+                        قيمة كل الفواتير اللي اتعملت خلال الشهر، سواء اتدفعت أو لسه
+                      </div>
+                    </div>
+
                     {/* الصف الأول: كارتين باللون الأخضر */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {/* 1. الإيرادات المحصلة (نقداً) */}
@@ -851,12 +908,20 @@ export const CalendarWidget: React.FC = () => {
                         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1">
                           <DollarSign className="w-4 h-4 text-emerald-600" />
                           <span>الإيرادات المحصلة (نقداً)</span>
+                          <InfoTip
+                            title="الإيرادات المحصلة"
+                            lines={[
+                              'الفلوس اللي دخلت الخزنة فعلاً خلال الشهر (كل الدفعات المسجلة بتاريخ الشهر).',
+                              'ممكن تكون من فواتير الشهر ده أو من فواتير شهور قبله، عشان كده مش لازم تساوي إجمالي المبيعات.',
+                              'المبيعات والمحصّل مش بيتجمعوا: الفاتورة الآجلة بتظهر في المبيعات يوم ما اتعملت، وفي المحصّل يوم ما اتدفعت.',
+                            ]}
+                          />
                         </div>
                         <div className="text-xl sm:text-2xl font-black text-emerald-700 dark:text-[#E6DCB8]">
-                          {(monthlyPreview.totalPaidRevenue ?? 0).toLocaleString()} <span className="text-xs font-bold">{t('common.currency')}</span>
+                          {fmt(monthlyPreview.totalPaidRevenue)} <span className="text-xs font-bold">{t('common.currency')}</span>
                         </div>
                         <div className="text-[11px] text-gray-500 dark:text-[#A8A296] mt-1 font-medium">
-                          من إجمالي فواتير بقيمة <strong className="text-emerald-700 dark:text-emerald-400">{(monthlyPreview.totalInvoicedRevenue ?? 0).toLocaleString()}</strong> {t('common.currency')}
+                          <strong className="text-emerald-700 dark:text-emerald-400">{fmt(monthlyPreview.paidFromMonthInvoices)}</strong> من فواتير الشهر + <strong className="text-emerald-700 dark:text-emerald-400">{fmt(monthlyPreview.paidFromEarlierInvoices)}</strong> من فواتير شهور سابقة
                         </div>
                       </div>
 
@@ -865,12 +930,21 @@ export const CalendarWidget: React.FC = () => {
                         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1">
                           <TrendingUp className="w-4 h-4 text-emerald-600" />
                           <span>صافي الربح المحصّل (الفعلي)</span>
+                          <InfoTip
+                            title="صافي الربح الفعلي"
+                            lines={[
+                              'لكل دفعة اتقبضت: بنحسب نسبة الربح في الفاتورة (سعر البيع − تكلفة المنتج) ÷ سعر البيع، ونضربها في المبلغ المقبوض.',
+                              'مجموع ده = الربح الإجمالي المحصّل.',
+                              'بعدين بنخصم منه المصاريف الثابتة المسجلة للشهر (إيجار، كهرباء...).',
+                              'الناتج هو اللي فعلاً كسبته بعد ما قبضت الفلوس ودفعت المصاريف.',
+                            ]}
+                          />
                         </div>
                         <div className="text-xl sm:text-2xl font-black text-emerald-700 dark:text-[#E6DCB8]">
-                          {(monthlyPreview.totalRealizedGrossMargin ?? monthlyPreview.totalRealizedProfit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-bold">{t('common.currency')}</span>
+                          {fmt(monthlyPreview.totalRealizedProfit)} <span className="text-xs font-bold">{t('common.currency')}</span>
                         </div>
                         <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-semibold">
-                          المحسوب بناءً على الكاش المحصل فقط
+                          ربح الكاش المحصّل {fmt(monthlyPreview.totalRealizedGrossMargin)} − مصاريف الشهر {fmt(monthlyPreview.totalExpenses)}
                         </div>
                       </div>
                     </div>
@@ -882,12 +956,20 @@ export const CalendarWidget: React.FC = () => {
                         <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">
                           <Clock className="w-4 h-4 text-amber-600" />
                           <span>المتبقي غير المدفوع (آجل)</span>
+                          <InfoTip
+                            title="المتبقي غير المدفوع"
+                            lines={[
+                              'إجمالي اللي على العملاء لحد آخر الشهر: قيمة كل الفواتير ناقص كل اللي اتدفع منها.',
+                              'بيشمل فواتير الشهر وكمان فواتير الشهور اللي فاتت لو لسه عليها فلوس.',
+                              'ده مش ربح ولا مصروف، دي فلوس ليك عند العملاء.',
+                            ]}
+                          />
                         </div>
                         <div className="text-xl sm:text-2xl font-black text-amber-700 dark:text-amber-400">
-                          {(monthlyPreview.totalRemainingDebt ?? 0).toLocaleString()} <span className="text-xs font-bold">{t('common.currency')}</span>
+                          {fmt(monthlyPreview.totalRemainingDebt)} <span className="text-xs font-bold">{t('common.currency')}</span>
                         </div>
                         <div className="text-[11px] text-amber-600 dark:text-amber-500 mt-1 font-medium">
-                          مستحقات على العملاء لم تُحصل بعد
+                          {fmt(monthlyPreview.debtFromMonthInvoices)} من فواتير الشهر + {fmt(monthlyPreview.debtFromEarlierInvoices)} من شهور سابقة
                         </div>
                       </div>
 
@@ -895,13 +977,21 @@ export const CalendarWidget: React.FC = () => {
                       <div className="p-4 bg-amber-50/90 dark:bg-[#2A231E] border border-amber-300 dark:border-[#3E2E26] rounded-2xl text-center shadow-sm flex flex-col justify-center items-center">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">
                           <Coins className="w-4 h-4 text-amber-600" />
-                          <span>صافي الربح غير المحصّل (آجل)</span>
+                          <span>الربح المتوقع من الآجل</span>
+                          <InfoTip
+                            title="الربح المتوقع من الآجل"
+                            lines={[
+                              'الربح اللي هيتحقق لما العملاء يسددوا الديون اللي عليهم.',
+                              'بيتحسب على المتبقي من كل فاتورة بنفس نسبة ربحها.',
+                              'ده ربح إجمالي قبل المصاريف، ومش فلوس في إيدك لحد ما تتحصل.',
+                            ]}
+                          />
                         </div>
                         <div className="text-xl sm:text-2xl font-black text-amber-700 dark:text-amber-400">
-                          {(monthlyPreview.totalUnrealizedGrossMargin ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-bold">{t('common.currency')}</span>
+                          {fmt(monthlyPreview.totalUnrealizedGrossMargin)} <span className="text-xs font-bold">{t('common.currency')}</span>
                         </div>
                         <div className="text-[11px] text-amber-700 dark:text-amber-400 mt-1 font-semibold">
-                          أرباح متوقعة عند سداد باقي الآجل
+                          ربح إجمالي (قبل المصاريف) هيتحقق لما العملاء يسددوا الديون
                         </div>
                       </div>
                     </div>
@@ -913,6 +1003,13 @@ export const CalendarWidget: React.FC = () => {
                         <div className="flex items-center gap-1.5 text-xs font-bold text-rose-800 dark:text-rose-300 mb-1">
                           <Coins className="w-4 h-4 text-rose-600" />
                           <span>المصاريف الثابتة</span>
+                          <InfoTip
+                            title="المصاريف الثابتة"
+                            lines={[
+                              'مجموع المصاريف اللي اتسجلت للشهر (إيجار، كهرباء، شحن...).',
+                              'بتتخصم مرة واحدة من الربح الشهري، مش من كل فاتورة.',
+                            ]}
+                          />
                         </div>
                         <div className="text-xl sm:text-2xl font-black text-rose-700 dark:text-rose-400">
                           {(monthlyPreview.totalExpenses ?? 0).toLocaleString()} <span className="text-xs font-bold">{t('common.currency')}</span>
@@ -927,6 +1024,13 @@ export const CalendarWidget: React.FC = () => {
                         <div className="flex items-center gap-1.5 text-xs font-bold text-purple-800 dark:text-purple-300 mb-1">
                           <Factory className="w-4 h-4 text-purple-600" />
                           <span>دفعات الإنتاج</span>
+                          <InfoTip
+                            title="دفعات الإنتاج"
+                            lines={[
+                              'عدد عمليات التصنيع اللي اتعملت في الشهر، والكمية الكلية اللي اتصنعت.',
+                              'تكلفة الخامات بتدخل في سعر تكلفة المنتج، فبتتخصم تلقائياً من ربح كل فاتورة عند البيع.',
+                            ]}
+                          />
                         </div>
                         <div className="text-xl sm:text-2xl font-black text-purple-700 dark:text-[#E8D5B5]">
                           {monthlyPreview.totalProductionBatches ?? 0} <span className="text-xs font-bold">دفعة</span>

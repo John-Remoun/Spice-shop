@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { CalendarWidget } from '@/components/dashboard/CalendarWidget';
+import { InfoTip } from '@/components/common/InfoTip';
 
 interface RawMaterial {
   _id: string;
@@ -122,6 +123,14 @@ export default function DashboardPage() {
 
   const totalMonthExpenses = monthExpenses.reduce((acc, e) => acc + (e.amount || 0), 0);
 
+  const prevMonthNumber = currentMonth === 1 ? 12 : currentMonth - 1;
+  const prevMonthYear = currentMonth === 1 ? currentYear - 1 : currentYear;
+  const { data: prevMonthExpenses = [] } = useQuery<Array<{ amount: number }>>({
+    queryKey: ['expenses', prevMonthYear, prevMonthNumber],
+    queryFn: async () => (await apiClient.get(`/expenses?year=${prevMonthYear}&month=${prevMonthNumber}`)).data,
+  });
+  const totalPrevMonthExpenses = prevMonthExpenses.reduce((acc, e) => acc + (e.amount || 0), 0);
+
   // Month-by-month calculation: resets automatically every month
   // Counts only paid revenues and realized profit collected within the current month
   let currentMonthPaidRevenue = 0;
@@ -181,7 +190,7 @@ export default function DashboardPage() {
     }
   });
 
-  const prevMonthNetProfit = prevMonthRealizedProfit - totalMonthExpenses;
+  const prevMonthNetProfit = prevMonthRealizedProfit - totalPrevMonthExpenses;
 
   const revenueTrend = prevMonthPaidRevenue > 0
     ? ((currentMonthPaidRevenue - prevMonthPaidRevenue) / prevMonthPaidRevenue) * 100
@@ -348,6 +357,15 @@ export default function DashboardPage() {
             <div className="text-end">
               <p className="text-xs font-bold text-gray-500 dark:text-brand-sage mb-1">
                 {t('dashboard.totalSalesRevenue')} ({currentMonthLabel})
+                <InfoTip
+                  title="إيرادات الشهر (المحصّل)"
+                  lines={[
+                    'الفلوس اللي دخلت فعلاً خلال الشهر الحالي (كل الدفعات بتاريخ الشهر).',
+                    'مش قيمة الفواتير: الفاتورة الآجلة مش بتتحسب هنا إلا لما العميل يدفع.',
+                    'النسبة المئوية = الفرق عن الشهر اللي فات.',
+                  ]}
+                  className="ms-1"
+                />
               </p>
               <div className="flex items-center justify-end gap-2">
                 <p className="text-2xl font-display font-extrabold text-brand-forest dark:text-brand-accentGreen">
@@ -388,6 +406,16 @@ export default function DashboardPage() {
             <div className="text-end">
               <p className="text-xs font-bold text-gray-500 dark:text-brand-sage mb-1">
                 {t('dashboard.netProfit')} ({currentMonthLabel})
+                <InfoTip
+                  title="صافي الربح (الفعلي)"
+                  lines={[
+                    'ربح الفلوس اللي اتقبضت في الشهر: لكل دفعة، المبلغ × نسبة ربح الفاتورة (سعر البيع − تكلفة المنتج).',
+                    'بعدين بنخصم مصاريف الشهر الثابتة (إيجار، كهرباء...).',
+                    'الأرباح على الفواتير الآجلة بتظهر هنا لما تتحصل بس.',
+                    'نفس الرقم في تقرير الشهر المبعوت بالإيميل.',
+                  ]}
+                  className="ms-1"
+                />
               </p>
               <div className="flex items-center justify-end gap-2">
                 <p className="text-2xl font-display font-extrabold text-brand-accentGreen">

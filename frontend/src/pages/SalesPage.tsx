@@ -25,6 +25,7 @@ import {
   Star,
   ChevronDown,
 } from 'lucide-react';
+import { InfoTip } from '@/components/common/InfoTip';
 import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/hooks/useAuth';
 import { useSettings } from '@/hooks/useSettings';
@@ -1608,7 +1609,17 @@ export default function SalesPage() {
 
             <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end border-t md:border-t-0 border-emerald-800/60 pt-3 md:pt-0">
               <div className="text-start md:text-end">
-                <span className="text-[11px] text-emerald-200 block font-medium">إجمالي الديون المتبقية</span>
+                <span className="text-[11px] text-emerald-200 block font-medium">
+                  إجمالي الديون المتبقية
+                  <InfoTip
+                    title="إجمالي الديون"
+                    lines={[
+                      'مجموع المتبقي على كل فواتير العميل ده (قيمة الفاتورة ناقص اللي اتدفع منها).',
+                      'التسديد بيتوزع على أقدم فاتورة الأول.',
+                    ]}
+                    className="ms-1 !text-emerald-200"
+                  />
+                </span>
                 <strong className="text-rose-300 text-lg font-black">{searchMatchedCustomerGroup.totalRemaining.toFixed(2)} ج.م</strong>
               </div>
               <button
