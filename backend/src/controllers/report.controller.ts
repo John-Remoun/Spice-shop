@@ -10,6 +10,10 @@ export async function triggerDailyReport(req: Request, res: Response, next: Next
   try {
     const { date } = req.body || {};
     const targetDate = date ? new Date(date) : new Date();
+    if (Number.isNaN(targetDate.getTime())) {
+      res.status(400).json({ message: 'تاريخ غير صالح' });
+      return;
+    }
     const result = await sendDailyReportEmail(targetDate);
     if (result && result.success === false) {
       res.status(400).json({

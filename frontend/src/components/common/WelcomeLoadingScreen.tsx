@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { RefreshCw } from 'lucide-react';
-import { apiClient } from '@/lib/api-client';
+import { waitForServer } from '@/lib/api-client';
 
 interface WelcomeLoadingScreenProps {
   onComplete?: () => void;
@@ -11,9 +10,8 @@ interface WelcomeLoadingScreenProps {
 export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }: WelcomeLoadingScreenProps) {
   const [progress, setProgress] = useState(15);
   const [isDone, setIsDone] = useState(false);
-  const isDoneRef = useRef(false);
-  const [hasError, setHasError] = useState(false);
   const [showExit, setShowExit] = useState(false);
+  const [waking, setWaking] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -21,62 +19,33 @@ export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }:
 
     // Smooth simulated progress while waiting for the cloud backend
     const interval = setInterval(() => {
-      setProgress((prev) => {
-        if (prev < 90) {
-          const next = prev + Math.floor(Math.random() * 8) + 4;
-          return Math.min(next, 90);
-        }
-        return prev;
-      });
-    }, 700);
+      setProgress((prev) => (prev < 90 ? Math.min(prev + Math.floor(Math.random() * 6) + 2, 90) : prev));
+    }, 900);
 
-    // Wake-up ping to backend
-    const checkServer = async () => {
-      try {
-        await apiClient.get('/health', { timeout: 60000 });
-      } catch {
-        try {
-          await apiClient.get('/settings', { timeout: 60000 });
-        } catch (e) {
-          console.warn('Backend wake-up ping error, proceeding anyway:', e);
-        }
-      }
+    // After a few seconds without an answer the server is asleep: tell the user, keep waiting.
+    const wakingTimer = setTimeout(() => setWaking(true), 6000);
 
+    // Never gives up: resolves only once the backend actually answers.
+    waitForServer().then(() => {
       if (cancelled) return;
-
-      const elapsed = Date.now() - startTime;
-      const remainingTime = Math.max(0, minDuration - elapsed);
-
       setTimeout(() => {
         if (cancelled) return;
         clearInterval(interval);
+        setWaking(false);
         setProgress(100);
-        isDoneRef.current = true;
         setIsDone(true);
-
         setTimeout(() => {
           if (cancelled) return;
           setShowExit(true);
-          setTimeout(() => {
-            if (onComplete) onComplete();
-          }, 500);
+          setTimeout(() => onComplete?.(), 500);
         }, 400);
-      }, remainingTime);
-    };
-
-    checkServer();
-
-    // Safety timeout — use ref to avoid stale closure on isDone state
-    const safetyTimer = setTimeout(() => {
-      if (!isDoneRef.current) {
-        setHasError(true);
-      }
-    }, 50000);
+      }, Math.max(0, minDuration - (Date.now() - startTime)));
+    });
 
     return () => {
       cancelled = true;
       clearInterval(interval);
-      clearTimeout(safetyTimer);
+      clearTimeout(wakingTimer);
     };
   }, [minDuration, onComplete]);
 
@@ -123,15 +92,10 @@ export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }:
             جميع الحقوق محفوظة لـ STACK © 2026
           </p>
 
-          {/* Fallback retry button if server took abnormally long */}
-          {hasError && !isDone && (
-            <button
-              onClick={() => window.location.reload()}
-              className="mt-2 px-4 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 text-xs font-bold flex items-center gap-2 transition-all"
-            >
-              <RefreshCw size={12} className="animate-spin" />
-              <span>الخادم يستغرق وقتاً، اضغط لإعادة المحاولة</span>
-            </button>
+          {waking && !isDone && (
+            <p className="text-xs text-amber-200/90 font-semibold leading-relaxed" role="status">
+              السيرفر بيصحى من النوم، ممكن ياخد لحد دقيقة.. هيفتح لوحده أول ما يجهز
+            </p>
           )}
         </motion.div>
       </motion.div>

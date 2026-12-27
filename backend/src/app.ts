@@ -1,3 +1,4 @@
+import './middleware/asyncErrors';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -6,6 +7,9 @@ import morgan from 'morgan';
 import routes from './routes';
 
 const app = express();
+
+// Render sits behind a proxy: needed so req.ip (rate limiting) is the real client, not the proxy.
+app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(
@@ -17,15 +21,10 @@ app.use(
         ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim().replace(/\/$/, ''))
         : [];
       // Production frontend is always allowed so a missing/stale CORS_ORIGIN can't lock the app out.
-      const allowedOrigins = envOrigins.length > 0 ? [...envOrigins, 'https://spice-shop-eight.vercel.app'] : [];
-      
+      const allowedOrigins = [...envOrigins, 'https://spice-shop-eight.vercel.app'];
+
       const cleanOrigin = origin.replace(/\/$/, '');
-      if (
-        allowedOrigins.length === 0 ||
-        allowedOrigins.includes(cleanOrigin) ||
-        allowedOrigins.includes('*') ||
-        process.env.NODE_ENV !== 'production'
-      ) {
+      if (allowedOrigins.includes(cleanOrigin) || process.env.NODE_ENV !== 'production') {
         return callback(null, cleanOrigin);
       }
       return callback(new Error(`Origin "${cleanOrigin}" not allowed by CORS`), false);
@@ -49,7 +48,9 @@ app.use((_req, res) => res.status(404).json({ message: 'Not found' }));
 // native promise handling).
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('[unhandled error]', err);
-  const message = err instanceof Error ? err.message : 'Internal server error';
+  // Don't leak internals (DB errors, stack hints) to clients in production.
+  const message =
+    process.env.NODE_ENV !== 'production' && err instanceof Error ? err.message : 'Internal server error';
   res.status(500).json({ message });
 });
 

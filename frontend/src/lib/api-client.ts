@@ -54,3 +54,22 @@ async function refreshAccessToken(): Promise<string | null> {
     return null;
   }
 }
+
+/**
+ * Render's free tier sleeps after ~15 min idle and takes up to a minute to wake.
+ * Polls /health until the backend answers (never gives up), shared by every caller.
+ */
+let awake: Promise<void> | null = null;
+export function waitForServer(): Promise<void> {
+  awake ??= (async () => {
+    for (;;) {
+      try {
+        await axios.get(`${import.meta.env.VITE_API_BASE_URL}/health`, { timeout: 10000 });
+        return;
+      } catch {
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+  })();
+  return awake;
+}
