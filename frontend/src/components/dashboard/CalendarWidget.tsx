@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -110,6 +110,7 @@ export const CalendarWidget: React.FC = () => {
   // Clear Logs Modal
   const [showClearModal, setShowClearModal] = useState(false);
   const [clearingLogs, setClearingLogs] = useState(false);
+  const [clearConfirmText, setClearConfirmText] = useState('');
 
   // Monthly Report Preview Modal
   const [showMonthlyModal, setShowMonthlyModal] = useState(false);
@@ -119,19 +120,25 @@ export const CalendarWidget: React.FC = () => {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
 
+  // Only the latest request may write state, so quickly flipping months can't show a stale month.
+  const monthReq = useRef(0);
   const fetchMonthData = async () => {
+    const reqId = ++monthReq.current;
     setLoading(true);
     try {
       const [snapshotsRes, expensesRes] = await Promise.all([
         apiClient.get(`/reports/calendar-snapshots?year=${year}&month=${month}`),
         apiClient.get(`/expenses?year=${year}&month=${month}`),
       ]);
+      if (reqId !== monthReq.current) return;
       setSnapshots(snapshotsRes.data || []);
       setExpenses(expensesRes.data || []);
     } catch (err) {
+      if (reqId !== monthReq.current) return;
       console.error('Failed to fetch month calendar data:', err);
+      setAlertMsg({ type: 'error', text: 'تعذر تحميل بيانات الشهر، حاول مرة أخرى' });
     } finally {
-      setLoading(false);
+      if (reqId === monthReq.current) setLoading(false);
     }
   };
 
@@ -139,17 +146,33 @@ export const CalendarWidget: React.FC = () => {
     fetchMonthData();
   }, [year, month]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setSelectedDate(null);
+      setDayDetail(null);
+      setShowClearModal(false);
+      setShowMonthlyModal(false);
+      setMonthlyPreview(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!expenseDesc.trim() || !expenseAmount || Number(expenseAmount) <= 0) return;
 
     setAddingExpense(true);
     try {
+      // Record under today when viewing the current month, otherwise on the 1st of the viewed month,
+      // so the new expense always shows up in the month the user is looking at.
       const todayDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+      const viewedPrefix = `${year}-${String(month).padStart(2, '0')}`;
       await apiClient.post('/expenses', {
         description: expenseDesc.trim(),
         amount: Number(expenseAmount),
-        date: todayDateStr,
+        date: todayDateStr.startsWith(viewedPrefix) ? todayDateStr : `${viewedPrefix}-01`,
       });
 
       setExpenseDesc('');
@@ -177,6 +200,8 @@ export const CalendarWidget: React.FC = () => {
 
   const handleDateClick = async (dateStr: string) => {
     setSelectedDate(dateStr);
+    setDayDetail(null);
+    setExpandedSaleId(null);
     setLoadingDetail(true);
     try {
       const res = await apiClient.get(`/reports/daily-snapshot/${dateStr}`);
@@ -247,6 +272,7 @@ export const CalendarWidget: React.FC = () => {
       });
       setAlertMsg({ type: 'success', text: res.data.message || t('reports.monthRecordsCleared') });
       setShowClearModal(false);
+      setClearConfirmText('');
       fetchMonthData();
       queryClient.invalidateQueries({ queryKey: ['sales'] });
       queryClient.invalidateQueries({ queryKey: ['expenses'] });
@@ -429,7 +455,10 @@ export const CalendarWidget: React.FC = () => {
             </button>
 
             <button
-              onClick={() => setShowClearModal(true)}
+              onClick={() => {
+                setClearConfirmText('');
+                setShowClearModal(true);
+              }}
               className="flex items-center gap-1 px-2.5 py-1.5 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-300 text-[11px] font-semibold rounded-lg border border-rose-200 dark:border-rose-900/30 transition-all"
             >
               <Trash2 className="w-3 h-3" />
@@ -476,7 +505,7 @@ export const CalendarWidget: React.FC = () => {
 
           {/* Empty Lead Cells */}
           {Array.from({ length: firstDayOfWeek }).map((_, idx) => (
-            <div key={`empty-${idx}`} className="h-14 bg-gray-50/20 dark:bg-[#1A281E]/30 rounded-lg" />
+            <div key={`empty-${idx}`} className="h-[4.5rem] sm:h-24 bg-gray-50/20 dark:bg-[#1A281E]/30 rounded-lg" />
           ))}
 
           {/* Days */}
@@ -498,7 +527,7 @@ export const CalendarWidget: React.FC = () => {
               <button
                 key={fullDateStr}
                 onClick={() => handleDateClick(fullDateStr)}
-                className={`h-[4.5rem] p-1.5 rounded-lg border text-right flex flex-col justify-between transition-all relative overflow-hidden group ${
+                className={`h-[4.5rem] sm:h-24 p-1 sm:p-2 rounded-lg border text-right flex flex-col justify-between transition-all relative overflow-hidden group ${
                   isToday
                     ? 'border-emerald-600 bg-emerald-50/80 dark:bg-[#1F3324] ring-1 ring-emerald-500/30'
                     : hasSales
@@ -509,7 +538,7 @@ export const CalendarWidget: React.FC = () => {
                 {/* Row 1: day number + indicator dots */}
                 <div className="flex items-center justify-between w-full">
                   <span
-                    className={`text-[11px] font-bold w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                    className={`text-xs sm:text-sm font-bold w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 ${
                       isToday
                         ? 'bg-emerald-600 text-white'
                         : 'text-gray-700 dark:text-[#E8E1CE] group-hover:text-emerald-600 dark:group-hover:text-[#F5EFE0]'
@@ -520,10 +549,10 @@ export const CalendarWidget: React.FC = () => {
 
                   <div className="flex items-center gap-0.5">
                     {snap && snap.totalProductionBatches > 0 && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" title={`${snap.totalProductionBatches} دفعة إنتاج`} />
+                      <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" title={`${snap.totalProductionBatches} دفعة إنتاج`} />
                     )}
                     {hasDebt && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="يوجد آجل غير مسدد" />
+                      <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="يوجد آجل غير مسدد" />
                     )}
                   </div>
                 </div>
@@ -531,10 +560,10 @@ export const CalendarWidget: React.FC = () => {
                 {/* Row 2+3: revenue + profit/debt details */}
                 {hasSales ? (
                   <div className="w-full space-y-0.5">
-                    <div className="text-[10px] font-extrabold text-emerald-700 dark:text-[#E6DCB8] truncate leading-tight">
-                      {paidRev >= 1000 ? `${(paidRev / 1000).toFixed(1)}k` : paidRev.toFixed(0)} {t('common.currency')}
+                    <div className="text-[11px] sm:text-xs font-extrabold text-emerald-700 dark:text-[#E6DCB8] truncate leading-tight">
+                      {paidRev >= 1000 ? `${(paidRev / 1000).toFixed(1)}k` : paidRev.toFixed(0)}<span className="hidden sm:inline"> {t('common.currency')}</span>
                     </div>
-                    <div className={`text-[9px] font-bold truncate leading-tight ${
+                    <div className={`text-[10px] sm:text-[11px] font-bold truncate leading-tight ${
                       isProfitable
                         ? 'text-teal-600 dark:text-teal-400'
                         : 'text-rose-500 dark:text-rose-400'
@@ -543,7 +572,7 @@ export const CalendarWidget: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <div className="text-[9px] text-gray-300 dark:text-[#2E4233]">
+                  <div className="text-[10px] text-gray-300 dark:text-[#4A6350]">
                     —
                   </div>
                 )}
@@ -551,11 +580,26 @@ export const CalendarWidget: React.FC = () => {
             );
           })}
         </div>
+
+        {/* Legend: what the colours/dots on each day mean */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 pt-3 border-t border-gray-100 dark:border-[#263A2A] text-[11px] text-gray-500 dark:text-[#D5C7A3]">
+          <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-500" /> عمليات إنتاج</span>
+          <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" /> فيه آجل لسه ما اتسددش</span>
+          <span>الرقم الأخضر = المحصّل · الرقم الصغير = الربح</span>
+        </div>
       </div>
 
       {/* Day Details Modal */}
       {selectedDate && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain">
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedDate(null);
+              setDayDetail(null);
+            }
+          }}
+        >
           <div className="bg-white dark:bg-[#16251C] w-full max-w-2xl rounded-2xl shadow-2xl border border-gray-200 dark:border-[#2E4835] overflow-hidden flex flex-col my-auto max-h-[92vh] animate-in fade-in zoom-in-95">
             {/* Modal Header */}
             <div className="p-3.5 sm:p-4 bg-gradient-to-r from-emerald-800 via-teal-900 to-emerald-950 text-[#F5EFE0] flex items-center justify-between border-b border-[#2E4835] shrink-0 gap-2">
@@ -692,7 +736,7 @@ export const CalendarWidget: React.FC = () => {
                               <th className="p-2 text-center">المتبقي (الآجل)</th>
                               <th className="p-2 text-center">الحالة</th>
                               <th className="p-2">{t('reports.customerName')}</th>
-                              <th className="p-2">{t('reports.phoneNumber')}</th>
+                              <th className="p-2 hidden sm:table-cell">{t('reports.phoneNumber')}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100 dark:divide-[#263A2A] text-gray-700 dark:text-[#E8E1CE]">
@@ -745,11 +789,11 @@ export const CalendarWidget: React.FC = () => {
                                     </td>
                                     <td className="p-2 text-center">{statusBadge}</td>
                                     <td className="p-2 font-semibold text-gray-900 dark:text-[#F5EFE0]">{inv.customerName}</td>
-                                    <td className="p-2 font-mono text-[11px] text-gray-500">{inv.customerPhone}</td>
+                                    <td className="p-2 font-mono text-[11px] text-gray-500 hidden sm:table-cell">{inv.customerPhone}</td>
                                   </tr>
                                   {isExpanded && inv.items && inv.items.length > 0 && (
                                     <tr className="bg-emerald-50/20 dark:bg-[#16221A] border-b border-emerald-100 dark:border-emerald-950">
-                                      <td colSpan={8} className="p-2.5 sm:p-3">
+                                      <td colSpan={8} className="p-2.5 sm:p-3 whitespace-normal">
                                         <div className="bg-white/80 dark:bg-[#1A2A1E] rounded-xl p-3 border border-emerald-200/50 dark:border-[#2E4835] space-y-2">
                                           <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
                                             <span>تفاصيل محتويات الفاتورة ({inv.receiptNumber}):</span>
@@ -803,6 +847,15 @@ export const CalendarWidget: React.FC = () => {
             <p className="text-xs text-gray-600 dark:text-[#E8E1CE] leading-relaxed">
               {t('reports.clearMonthConfirmMsg')} ({currentMonthName} {year})
             </p>
+            <p className="text-xs text-rose-700 dark:text-rose-300 font-bold">
+              الحذف نهائي ومفيش رجوع. اكتب كلمة «مسح» عشان تأكد:
+            </p>
+            <input
+              value={clearConfirmText}
+              onChange={(e) => setClearConfirmText(e.target.value)}
+              placeholder="مسح"
+              className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-[#263A2A] bg-white dark:bg-[#17241C] text-gray-900 dark:text-[#F5EFE0] outline-none focus:ring-1 focus:ring-rose-500"
+            />
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 onClick={() => setShowClearModal(false)}
@@ -812,7 +865,7 @@ export const CalendarWidget: React.FC = () => {
               </button>
               <button
                 onClick={handleClearMonthRecords}
-                disabled={clearingLogs}
+                disabled={clearingLogs || clearConfirmText.trim() !== 'مسح'}
                 className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 disabled:opacity-50"
               >
                 {clearingLogs && <Loader2 className="w-3 h-3 animate-spin" />}
@@ -825,7 +878,15 @@ export const CalendarWidget: React.FC = () => {
 
       {/* Monthly Report Full Preview & Send Modal */}
       {showMonthlyModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto overscroll-contain">
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto overscroll-contain"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowMonthlyModal(false);
+              setMonthlyPreview(null);
+            }
+          }}
+        >
           <div className="bg-white dark:bg-[#152319] w-full max-w-4xl rounded-2xl shadow-2xl border border-gray-200 dark:border-[#2D4532] overflow-hidden flex flex-col my-auto max-h-[94vh] animate-in fade-in zoom-in-95">
             
             {/* Header */}
@@ -1063,7 +1124,7 @@ export const CalendarWidget: React.FC = () => {
                               <th className="p-2.5 text-center">المتبقي</th>
                               <th className="p-2.5 text-center">الحالة</th>
                               <th className="p-2.5">اسم العميل</th>
-                              <th className="p-2.5">رقم التليفون</th>
+                              <th className="p-2.5 hidden sm:table-cell">رقم التليفون</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100 dark:divide-[#263A2A] text-gray-700 dark:text-[#E8E1CE]">
@@ -1109,7 +1170,7 @@ export const CalendarWidget: React.FC = () => {
                                   </td>
                                   <td className="p-2.5 text-center">{statusBadge}</td>
                                   <td className="p-2.5 font-bold text-gray-900 dark:text-[#F5EFE0]">{inv.customerName || 'عميل نقدي'}</td>
-                                  <td className="p-2.5 font-mono text-[11px] text-gray-600 dark:text-[#A8A296]">{inv.customerPhone || '—'}</td>
+                                  <td className="p-2.5 font-mono text-[11px] text-gray-600 dark:text-[#A8A296] hidden sm:table-cell">{inv.customerPhone || '—'}</td>
                                 </tr>
                               );
                             })}

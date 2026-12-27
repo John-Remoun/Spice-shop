@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import argon2 from 'argon2';
+import { randomInt } from 'node:crypto';
 import User from '../models/User';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import {
@@ -13,6 +14,11 @@ import { UserRole } from '../types/enums';
 
 /** POST /api/auth/register */
 export async function register(req: Request, res: Response) {
+  // Only bootstraps the very first admin; afterwards accounts are created by a logged-in admin via POST /users.
+  if (await User.exists({})) {
+    return res.status(403).json({ message: 'Registration is closed' });
+  }
+
   const { fullName, email, password } = req.body;
 
   const existing = await User.findOne({ fullName: fullName.trim() });
@@ -131,7 +137,7 @@ export async function forgotPassword(req: Request, res: Response) {
     }
 
     // Generate random 6-digit OTP code (valid for 15 minutes)
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpCode = randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
 
     user.otpCode = otpCode;
@@ -151,7 +157,7 @@ export async function forgotPassword(req: Request, res: Response) {
     await sendOtpEmail(targetEmail, otpCode);
 
     return res.status(200).json({
-      message: `تم إرسال كود الـ OTP المكون من 6 أرقام بنجاح إلى البريد الإلكتروني (${targetEmail}). تفقد صندوق الوارد.`,
+      message: `تم إرسال كود الـ OTP المكون من 6 أرقام بنجاح إلى البريد الإلكتروني (${targetEmail.replace(/^(.).*(@.*)$/, '$1***$2')}). تفقد صندوق الوارد.`,
     });
   } catch (err: any) {
     console.error('Forgot password error:', err);

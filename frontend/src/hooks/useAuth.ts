@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, waitForServer } from '@/lib/api-client';
 import { useAuthStore, AuthUser } from '@/store/auth.store';
 
 /**
@@ -27,7 +27,8 @@ export function useAuthBootstrap() {
           if (cancelled) return;
           if (me?.data) setSession(store.accessToken, me.data);
         } else {
-          // No session — attempt refresh cookie
+          // No session — attempt refresh cookie (only once the server is awake, so a cold start doesn't look like a logout)
+          await waitForServer();
           const { data } = await apiClient.post<{ accessToken: string }>('/auth/refresh');
           if (cancelled) return;
           useAuthStore.getState().setAccessToken(data.accessToken);

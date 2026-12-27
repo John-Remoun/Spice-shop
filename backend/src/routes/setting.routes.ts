@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/auth.middleware';
+import { requireAuth, requireRole } from '../middleware/auth.middleware';
+import { UserRole } from '../types/enums';
 import { getSettings, updateSettings } from '../controllers/setting.controller';
 
 const router = Router();
@@ -7,6 +8,6 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/', getSettings);
-router.put('/', updateSettings);
+router.put('/', requireRole(UserRole.SUPER_ADMIN), updateSettings);
 
 export default router;
