@@ -12,6 +12,7 @@ export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }:
   const [isDone, setIsDone] = useState(false);
   const [showExit, setShowExit] = useState(false);
   const [waking, setWaking] = useState(false);
+  const [stuck, setStuck] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -24,6 +25,8 @@ export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }:
 
     // After a few seconds without an answer the server is asleep: tell the user, keep waiting.
     const wakingTimer = setTimeout(() => setWaking(true), 6000);
+    // A cold start never takes this long: something else is wrong, so say so instead of spinning forever.
+    const stuckTimer = setTimeout(() => setStuck(true), 90000);
 
     // Never gives up: resolves only once the backend actually answers.
     waitForServer().then(() => {
@@ -31,6 +34,8 @@ export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }:
       setTimeout(() => {
         if (cancelled) return;
         clearInterval(interval);
+        clearTimeout(stuckTimer);
+        setStuck(false);
         setWaking(false);
         setProgress(100);
         setIsDone(true);
@@ -46,6 +51,7 @@ export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }:
       cancelled = true;
       clearInterval(interval);
       clearTimeout(wakingTimer);
+      clearTimeout(stuckTimer);
     };
   }, [minDuration, onComplete]);
 
@@ -92,10 +98,30 @@ export default function WelcomeLoadingScreen({ onComplete, minDuration = 1800 }:
             جميع الحقوق محفوظة لـ STACK © 2026
           </p>
 
-          {waking && !isDone && (
+          {stuck && !isDone ? (
+            <div className="flex flex-col items-center gap-3" role="alert">
+              <p className="text-xs text-red-200 font-semibold leading-relaxed">
+                مش قادر أوصل للسيرفر. اتأكد من النت، ولو المشكلة مستمرة جرّب تحدّث الصفحة تاني.
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  // Drop the PWA cache too, so a stale bundle can't keep the old behaviour alive.
+                  for (const r of await navigator.serviceWorker?.getRegistrations() ?? []) await r.unregister();
+                  for (const k of await caches.keys()) await caches.delete(k);
+                  location.reload();
+                }}
+                className="px-4 py-1.5 rounded-lg bg-[#D4A344] text-[#17271D] text-xs font-bold"
+              >
+                تحديث الصفحة
+              </button>
+            </div>
+          ) : (
+            waking && !isDone && (
             <p className="text-xs text-amber-200/90 font-semibold leading-relaxed" role="status">
               السيرفر بيصحى من النوم، ممكن ياخد لحد دقيقة.. هيفتح لوحده أول ما يجهز
             </p>
+            )
           )}
         </motion.div>
       </motion.div>

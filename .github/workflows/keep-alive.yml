@@ -1,0 +1,14 @@
+name: keep-alive
+
+# Render's free tier sleeps after ~15 min idle. Pinging through the Vercel proxy keeps the backend awake.
+# shortcut: GitHub cron can lag a few minutes and pauses after 60 days without repo activity; upgrade Render to remove sleep entirely.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS --retry 3 --retry-delay 10 --max-time 90 https://spice-shop-eight.vercel.app/api/health
